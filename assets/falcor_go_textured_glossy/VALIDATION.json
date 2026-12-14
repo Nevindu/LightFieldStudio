@@ -1,0 +1,14 @@
+{
+  "validatedRun": "D:\\Falcor9-Benchmarks\\ssat-falcor-textured-glossy-validation\\20261207T232914052897Z",
+  "reportSHA256": "b3406c503bc9dab748cf1556d7e1b8ef08da473ec3b83e8f2fbc943a72485d5b",
+  "sceneSHA256": "d337da9449b52d6ce291d07562d2911de2cc4fba4a01e3efaf9950a035f94c50",
+  "practicalRadiometricParity": true,
+  "bitwiseBackendParity": false,
+  "strictDiffuseAlbedoMaximumTestPassed": false,
+  "materialScope": "Opaque dielectric Cornell, roughness .20, IOR 1.5, fixed Go/Point/six-bounce setup",
+  "sourceHashes": {
+    "LightFieldStudio\\backend\\Vision\\src\\render_core\\material\\falcor_opaque.cpp": "32daeae8b4352b5b481df871074d4e1fab9fca666db7c2ca8ece76b4460d747e",
+    "LightFieldStudio\\backend\\Vision\\src\\base\\mgr\\image_pool.cpp": "3b2993ef34658aa37574806814b363c49af04e6a2223953a505b51a7c9734c13",
+    "LightFieldStudio\\backend\\Vision\\src\\render_core\\shadernode\\image.cpp": "2036d6f425a69cb275977b8a622c00c5ce638768a795bbfe3677a4db6a6a823f"
+  }
+}

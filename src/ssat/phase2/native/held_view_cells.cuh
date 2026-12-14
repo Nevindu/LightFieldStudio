@@ -261,8 +261,7 @@ __device__ void present_held_view_cell(const EncodedAtrousNativeParams &p,unsign
         const auto left=held_view_side<Width,Height>(p,a,normal,reflection,directional,view-1u,ch,fmaf(ul-u,parallax,float(x)),y);
         const auto right=held_view_side<Width,Height>(p,a,normal,reflection,directional,view+1u,ch,fmaf(ur-u,parallax,float(x)),y);
         if(left.support>0.f && right.support>0.f && ur!=ul) {
-            const float exposed=baseline<=.04045f?baseline/12.92f:__powf((baseline+.055f)/1.055f,2.4f);
-            const float linear=-log1pf(-fminf(exposed,.99999994f));
+            const float linear=denoise_native::canonical_to_physical(baseline,p.linear_hdr);
             const float coherent=(left.value-linear)*(right.value-linear);
             if(coherent>0.f) {
                 const float t=fminf(1.f,fmaxf(0.f,(u-ul)/(ur-ul)));
@@ -306,7 +305,7 @@ __device__ void present_held_view_cell(const EncodedAtrousNativeParams &p,unsign
                     const float evidence=fmaxf(0.f,fminf(cost_local/fmaxf(vlocal,1.e-12f),cost_raw/fmaxf(vraw,1.e-12f)));
                     fraction/=1.f+evidence;
                 }
-                desired=denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(fraction,target-linear,linear)));
+                desired=denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(fraction,target-linear,linear)), p.linear_hdr);
             }
         }
     }
@@ -329,8 +328,7 @@ __device__ void present_held_view_cell(const EncodedAtrousNativeParams &p,unsign
         auto *exposure=reinterpret_cast<float2*>(p.hold_state)+p.count;
         const auto old=exposure[i];
         const float next=fminf(old.y+1.f,32.f);
-        const float t=value<=.04045f?value/12.92f:__powf((value+.055f)/1.055f,2.4f);
-        const float current=-log1pf(-fminf(t,.99999994f));
+        const float current=denoise_native::canonical_to_physical(value,p.linear_hdr);
         // M is already a weighted temporal mean. Its squared-weight sum is
         // its variance relative to a single exposure. Do not count each previous
         // reconstruction as another independent copy of all its source paths.
@@ -355,7 +353,7 @@ __device__ void present_held_view_cell(const EncodedAtrousNativeParams &p,unsign
            (a.metadata&511u)==(1u|(kSurfaceNearSpecular<<2u)))
             mean=first_held_footprint<Width>(p,i,a,ch,mean);
         exposure[i]=make_float2(mean,next);
-        image[slot]=denoise_native::canonical_physical_transfer(fmaxf(mean,0.f));
+        image[slot]=denoise_native::canonical_physical_transfer(fmaxf(mean,0.f), p.linear_hdr);
     }
 }
 } // namespace
@@ -370,5 +368,6 @@ extern "C" __global__ void lfs_present_held_view_cells_##Name(EncodedAtrousNativ
     if(i<p.count)present_held_view_cell<Width,Height>(p,i); \
 }
 LFS_HELD_VIEW_CELLS(2k,4608,2048)
+LFS_HELD_VIEW_CELLS(go,4320,2560)
 LFS_HELD_VIEW_CELLS(4k,11520,2160)
 #undef LFS_HELD_VIEW_CELLS

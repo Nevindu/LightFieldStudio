@@ -41,7 +41,7 @@ struct SceneCameraState {
 enum class StudioFramebuffer { Normal, Resident };
 [[nodiscard]] PreparedSceneResult prepare_render_scene(
     const std::filesystem::path& input,const std::filesystem::path& output,
-    uint32_t width,uint32_t height,StudioFramebuffer framebuffer);
+    uint32_t width,uint32_t height,StudioFramebuffer framebuffer, uint32_t max_depth = 16u);
 
 [[nodiscard]] SceneCameraState load_scene_camera_state(
     const std::filesystem::path &source_scene);

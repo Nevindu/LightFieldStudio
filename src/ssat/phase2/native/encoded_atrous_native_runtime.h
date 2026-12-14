@@ -16,6 +16,7 @@ enum class ExtentProfile : std::uint32_t {
     K2 = 1u,
     K4 = 2u,
     K8 = 3u,
+    Go = 4u,
 };
 
 enum class ExecutionProfile : std::uint32_t {
@@ -46,6 +47,7 @@ private:
     ocarina::Device *device_{};
     ocarina::ExternalComputeModule module_{};
     ExecutionProfile execution_profile_{ExecutionProfile::General};
+    Kernels go_{};
     Kernels k2_{};
     Kernels k4_{};
     Kernels k8_{};

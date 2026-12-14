@@ -34,7 +34,7 @@ public:
         const backend::FrameContext &context,
         const backend::FrameResources &resources,
         const CompositionView &source,
-        ocarina::CommandBatch &commands) noexcept;
+        ocarina::CommandBatch &commands, float energy_compensation = 1.f) noexcept;
 };
 
 } // namespace lfs::denoise

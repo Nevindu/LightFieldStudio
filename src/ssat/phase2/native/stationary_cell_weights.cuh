@@ -49,6 +49,7 @@ __device__ void apply_cell_coefficients(const EncodedAtrousNativeParams &p) {
     const auto *signal=reinterpret_cast<const Half4*>(p.scratch_a);
     const bool singular=(last&(1u<<24))!=0u;
     Vec3 total{0.f,0.f,0.f},square{0.f,0.f,0.f},noise{0.f,0.f,0.f};
+    float variance=0.f;
     unsigned word=0;
     for(int k=0;k<25;++k){
         if((k&3)==0)word=k==24?last:coeff[size_t(k>>2)*p.atlas_cells+cell];
@@ -59,6 +60,7 @@ __device__ void apply_cell_coefficients(const EncodedAtrousNativeParams &p) {
         const auto m=unpack(signal[unsigned(int(i)+dy*Width+dx)]);
         const Vec3 rgb{m.x,m.y,m.z};
         total=total+rgb*float(q);
+        variance=fmaf(float(q),fabsf(m.w),variance);
         if(singular){
             const Vec3 rgb2{rgb.x*rgb.x,rgb.y*rgb.y,rgb.z*rgb.z};
             const float l=luminance(rgb);
@@ -67,7 +69,7 @@ __device__ void apply_cell_coefficients(const EncodedAtrousNativeParams &p) {
         }
     }
     const float inv=1.f/float(mass);
-    reinterpret_cast<Half4*>(p.scratch_b)[cell]=pack({total.x*inv,total.y*inv,total.z*inv,0.f});
+    reinterpret_cast<Half4*>(p.scratch_b)[cell]=pack({total.x*inv,total.y*inv,total.z*inv,variance*inv});
     if(singular) {
         auto *mom=reinterpret_cast<Half4*>(p.atlas_moments)+2ull*cell;
         mom[0]=pack({sqrtf(square.x*inv),sqrtf(square.y*inv),sqrtf(square.z*inv),0.f});
@@ -79,6 +81,7 @@ __device__ void apply_cell_coefficients(const EncodedAtrousNativeParams &p) {
 extern "C" __global__ void lfs_build_cell_weights_##Name(EncodedAtrousNativeParams p){build_cell_coefficients<Width>(p);} \
 extern "C" __global__ void lfs_apply_cell_weights_##Name(EncodedAtrousNativeParams p){apply_cell_coefficients<Width>(p);}
 LFS_CELL_CACHE(2k,4608)
+LFS_CELL_CACHE(go,4320)
 LFS_CELL_CACHE(4k,11520)
 LFS_CELL_CACHE(8k,23040)
 #undef LFS_CELL_CACHE

@@ -9,9 +9,11 @@ std::optional<Lane> parse_lane(std::string_view s) noexcept {
     return std::nullopt;
 }
 std::unique_ptr<DenoisePipeline> make_pipeline(Lane lane,
-    LenticularParams lenticular, LightFieldGeometryParams geometry) {
+    LenticularParams lenticular, LightFieldGeometryParams geometry,
+    std::optional<float> energy_compensation, bool temporal_enabled) {
     const bool quality=lane==Lane::Quality;
     EncodedConfig spatial{};
+    if(energy_compensation)spatial.energy_compensation=*energy_compensation;
     spatial.atrous_iterations=quality?3u:2u;
     spatial.angular_compatibility_spatial=quality;
     spatial.angular_compatibility_prefilter_only=quality;
@@ -23,8 +25,9 @@ std::unique_ptr<DenoisePipeline> make_pipeline(Lane lane,
     temporal.responsive_temporal_rcrs=quality;
     temporal.responsive_log_history=quality;
     temporal.response_direction_glossy_only=quality;
+    temporal.post_angular_input=quality;
     return std::make_unique<DenoisePipeline>(PipelineConfig{lane},
         std::make_unique<EncodedAtrousSpatial>(spatial),
-        std::make_unique<PhysicalLfReprojectionTaa>(temporal));
+        temporal_enabled ? std::make_unique<PhysicalLfReprojectionTaa>(temporal) : nullptr);
 }
 }

@@ -21,11 +21,10 @@ __device__ __forceinline__ float combine_previous_footprint(
     if(p.hold_same || !(original&0x8000u) || !(overlap>0.f))return current;
     const float previous=from_half(original&0x7fffu);
     const float gain=overlap/(1.f+overlap);
-    if((encoded_overlap&0x8000u) && current<1.f && previous<1.f) {
-        const float now=current<=.04045f?current/12.92f:__powf((current+.055f)/1.055f,2.4f);
-        const float old=previous<=.04045f?previous/12.92f:__powf((previous+.055f)/1.055f,2.4f);
-        const float a=-log1pf(-fminf(now,.99999994f)),b=-log1pf(-fminf(old,.99999994f));
-        return denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(gain,b-a,a)));
+    if((encoded_overlap&0x8000u) && (p.linear_hdr || (current<1.f && previous<1.f))) {
+        const float a=denoise_native::canonical_to_physical(current,p.linear_hdr);
+        const float b=denoise_native::canonical_to_physical(previous,p.linear_hdr);
+        return denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(gain,b-a,a)), p.linear_hdr);
     }
     return fmaf(gain,previous-current,current);
 }
@@ -54,7 +53,7 @@ __device__ __forceinline__ void present_encoded_carrier(const EncodedAtrousNativ
  }
  if(p.resident_storage) {
      canonical[pixel*4u+channel]=(p.register_motion && (KnownSurface || register_motion_surface(md)))?
-         physical:denoise_native::canonical_physical_transfer(physical);
+         physical:denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
      if(channel==2u)canonical[pixel*4u+3u]=1.f;
      return;
  }
@@ -68,13 +67,13 @@ __device__ __forceinline__ void present_encoded_carrier(const EncodedAtrousNativ
      if(p.register_motion && (md&511u)==(1u|(field_class<<2u)))
          physical=resolve_motion_field<Width,!KnownSurface>(p,i,physical);
  }
- float output=denoise_native::canonical_physical_transfer(physical);
+ float output=denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
  if constexpr(KnownSurface && Width!=0) {
      if(p.register_motion && (md&511u)==(1u|(kSurfaceNearSpecular<<2u))) {
          // The two Half boundaries and color modulation match the unnormalized
          // nine-site reconstruction on this same primary ray.
          const float inner=from_half(to_half(from_half(to_half(local_reference))*p.final_energy));
-         const float reference=denoise_native::canonical_physical_transfer(inner*sqrtf(fmaf(surface_albedo,surface_albedo,.01f)));
+         const float reference=denoise_native::canonical_physical_transfer(inner*sqrtf(fmaf(surface_albedo,surface_albedo,.01f)), p.linear_hdr);
          auto *history=reinterpret_cast<float*>(p.stationary_weights);
          if(repeated) {
              const float radius=fabsf(reference-history[i]);
@@ -96,7 +95,7 @@ __device__ __forceinline__ void present_encoded_carrier(const EncodedAtrousNativ
          return;
      }
  }
- canonical[pixel*4u+channel]=denoise_native::canonical_physical_transfer(physical);
+ canonical[pixel*4u+channel]=denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
  if(channel==2u)canonical[pixel*4u+3u]=1.f;
 #endif
 }

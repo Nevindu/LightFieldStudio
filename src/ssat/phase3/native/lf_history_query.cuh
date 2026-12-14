@@ -1,4 +1,5 @@
 #pragma once
+#include "ssat/phase1/falcor_go_mapping.h"
 #include "physical_lf_taa_native_params.h"
 #include "physical_lf_taa_native_current_adapter.h"
 #include "ssat/native/denoise_native_types.h"
@@ -420,7 +421,8 @@ __device__ __forceinline__ native::CurrentTemporalInput compact_current(
     current.metadata = validity | (domain << kDomainBit) |
         ((flags & kClassMask) << kClassShift);
     current.signal_albedo = {
-        float_to_half(clampf(physical, 0.0f, 500.0f)),
+        float_to_half(clampf(physical, 0.0f, params.radiance_clamp_max)),
+        // Albedo validation is separate from the radiance-clamp ablation.
         float_to_half(clampf(albedo, 0.0f, 500.0f))};
     return current;
 }
@@ -465,6 +467,7 @@ __device__ __forceinline__ std::uint32_t producer_view_id(
     std::uint32_t encoded_x,
     std::uint32_t encoded_y,
     float slant_tangent) {
+    if (params.falcor_nominal) return lfs::lightfield::falcor_nominal_view(encoded_x, encoded_y, params.view_count, params.pitch, slant_tangent, params.offset);
     const float d = static_cast<float>(encoded_x) +
         3.0f * static_cast<float>(encoded_y) * slant_tangent +
         params.offset;
@@ -613,6 +616,11 @@ __device__ __forceinline__ AngularCoordinate angular_coordinate(
     AngularCoordinate result{};
     const int count = static_cast<int>(max(params.view_count, 1u));
     if (count <= 1) return result;
+    if(params.view_spacing > 0.f) {
+        result.continuous_view = clampf(query_u/params.view_spacing + .5f*float(count-1),0.f,float(count-1));
+        result.inverse_spacing = 1.f/params.view_spacing;
+        return result;
+    }
     if constexpr(Calibrated) {
         if(params.array_angle_radians>0.f && params.focal_distance>0.f && finitef(query_u)) {
             const float first=view_position(params,0u),last=view_position(params,unsigned(count-1));

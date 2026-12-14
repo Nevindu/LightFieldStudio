@@ -68,11 +68,11 @@ __device__ __forceinline__ float demodulated_carrier_value(
     const float component = half_to_float(
         carrier == 0u ? albedo.x : (carrier == 1u ? albedo.y : albedo.z));
     if (!finite_value(component)) return 0.0f;
-    return demodulated * sqrtf(fmaf(component, component, 0.01f));
+    return demodulated * params.energy_compensation * sqrtf(fmaf(component, component, 0.01f));
 }
 
-__device__ __forceinline__ float present_transfer_physical(float value) {
-    return denoise_native::canonical_physical_transfer(value);
+__device__ __forceinline__ float present_transfer_physical(float value, unsigned linear_hdr) {
+    return denoise_native::canonical_physical_transfer(value, linear_hdr);
 }
 
 __device__ __forceinline__ void write_failed_canonical(
@@ -99,8 +99,8 @@ extern "C" __global__ void lfs_encoded_carrier_compose_demodulated_half4(
     const float green = demodulated_carrier_value(params, pixel, 1u);
     const float blue = demodulated_carrier_value(params, pixel, 2u);
     pointer<denoise_native::Float4>(params.canonical)[pixel] = {
-        present_transfer_physical(red), present_transfer_physical(green),
-        present_transfer_physical(blue), 1.0f};
+        present_transfer_physical(red, params.linear_hdr), present_transfer_physical(green, params.linear_hdr),
+        present_transfer_physical(blue, params.linear_hdr), 1.0f};
 }
 
 // Preserve the whole-frame fail-closed contract after fusing final+composition.

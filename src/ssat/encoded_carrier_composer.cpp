@@ -1,4 +1,5 @@
 #include "ssat/encoded_carrier_composer.h"
+#include "ssat/output_domain.h"
 
 #include "ssat/native/encoded_carrier_composer_native_runtime.h"
 
@@ -133,7 +134,7 @@ EncodedCarrierComposer::compose_native(
     const backend::FrameContext &context,
     const backend::FrameResources &resources,
     const CompositionView &source,
-    CommandBatch &commands) noexcept {
+    CommandBatch &commands, float energy_compensation) noexcept {
     impl_->clear_submission();
     impl_->telemetry.write_bytes = impl_->output_extent.area() * sizeof(float4);
     if (!impl_->prepared || !source.valid() ||
@@ -168,6 +169,8 @@ EncodedCarrierComposer::compose_native(
             "LF spatial composition requires a dense current observation."});
     }
     native::EncodedCarrierComposeParams params{};
+    params.linear_hdr = linear_hdr_output() ? 1u : 0u;
+    params.energy_compensation = energy_compensation;
     params.source = source.packed_source_address;
     if (context.deterministic_environment) {
         const auto *radiance = resources.view<float4>(

@@ -20,6 +20,7 @@ struct PhysicalLfTaaConfig {
     bool responsive_temporal_rcrs{};
     bool responsive_log_history{};
     bool response_direction_glossy_only{};
+    bool post_angular_input{};
 };
 
 struct PhysicalLfTaaTelemetry {

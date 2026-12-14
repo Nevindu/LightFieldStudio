@@ -6,5 +6,6 @@
 namespace lfs::denoise {
 class DenoisePipeline;
 std::optional<Lane> parse_lane(std::string_view) noexcept;
-std::unique_ptr<DenoisePipeline> make_pipeline(Lane,LenticularParams,LightFieldGeometryParams);
+std::unique_ptr<DenoisePipeline> make_pipeline(Lane,LenticularParams,LightFieldGeometryParams,
+    std::optional<float> energy_compensation = std::nullopt, bool temporal_enabled = true);
 }

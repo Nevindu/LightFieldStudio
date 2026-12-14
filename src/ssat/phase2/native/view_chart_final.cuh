@@ -8,7 +8,7 @@ __device__ __forceinline__ float resolve_held_apertures(const EncodedAtrousNativ
     using Observation=denoise_native::PackedSurfaceObservationV1;
     auto *s=reinterpret_cast<float*>(p.regular_repeat_state);
     const float n=s[2ull*p.count+i];
-    const float baseline=denoise_native::canonical_physical_transfer(wide);
+    const float baseline=denoise_native::canonical_physical_transfer(wide, p.linear_hdr);
     auto *old_base=s+5ull*p.count,*old_output=s+6ull*p.count;
     if(!(n>1.f)) {old_base[i]=old_output[i]=baseline;return baseline;}
     const unsigned ch=i%3u,view=reinterpret_cast<const unsigned char*>(p.static_view_id)[i];
@@ -70,7 +70,7 @@ __device__ __forceinline__ float resolve_held_apertures(const EncodedAtrousNativ
                                               fmaxf(fmaf(contrast,contrast,var_center),1.e-20f)));
             const float corroborated=fmaxf(0.f,same_direction);
             const float gain=signed_support*corroborated/fmaxf(corroborated+var_angle,1.e-20f);
-            desired=denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(gain,contrast,wide)));
+            desired=denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(gain,contrast,wide)), p.linear_hdr);
         }
     }
     const float radius=fabsf(baseline-old_base[i]);
@@ -84,7 +84,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
  const unsigned i=blockIdx.x*256u+threadIdx.x;if(i>=p.count)return;
  if(!p.canonical){fail(p,kFrameStatusInvalidLayout);return;}
  const auto md=reinterpret_cast<const denoise_native::PackedSurfaceObservationV1*>(p.packed_observation)[i].metadata;const unsigned cls=(md>>denoise_native::kPackedSurfaceFlagsShift)&denoise_native::kPackedSurfaceFlagsMask;
- constexpr bool record_atlas=MovingOnly && !Resident && (Width==4608 || Width==11520);
+ constexpr bool record_atlas=MovingOnly && !Resident && (Width==4320 || Width==4608 || Width==11520);
  constexpr bool acquire_sample=record_atlas && Width==11520;
  float raw_sample=0.f;
  if constexpr(record_atlas) {
@@ -98,7 +98,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
          }
      }
  }
- if constexpr(MovingOnly && !Resident && (Width==4608 || Width==11520)) {
+ if constexpr(MovingOnly && !Resident && (Width==4320 || Width==4608 || Width==11520)) {
      if(p.deterministic_environment && (md&3u)==ssat_native::kPackedSurfaceDomainEnvironment) {
          present_encoded_carrier<false,Width>(p,i,md,pack({0.f,0.f,0.f,1.e-4f}));
          return;
@@ -112,7 +112,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
          const unsigned ch=i%3u, pixel=i/3u;
          auto *canonical=reinterpret_cast<float*>(p.canonical);
          float output=present_motion_canonical<Width,acquire_sample>(p,i,canonical[4u*pixel+ch],raw_sample);
-         if constexpr(Width==4608 || Width==11520) {
+         if constexpr(Width==4320 || Width==4608 || Width==11520) {
              if((md&511u)==(1u|(kSurfaceNearSpecular<<2u)))output=combine_previous_footprint(p,i,output);
          }
          canonical[4u*pixel+ch]=output;
@@ -139,7 +139,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
      constexpr float cw=.786986f*.786986f;
      constexpr float nw=(1.f-cw)/8.f;
      float sum=0.f,mass=0.f;
-     const bool compact=!Resident && (Width==4608 || Width==11520) && p.view_chart_source_count!=0u;
+     const bool compact=!Resident && (Width==4320 || Width==4608 || Width==11520) && p.view_chart_source_count!=0u;
      const unsigned low=compact?cache[i]:0u,high=compact?cache[p.count+i]:0u;
      unsigned last=0u;
      #pragma unroll
@@ -157,7 +157,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
              const int dx=int(static_cast<short>(bits)),dy=int(static_cast<short>(bits>>16u));
              const unsigned j=unsigned(int(i)+dx+dy*Width);
              float color;
-             if constexpr(MovingOnly && !Resident && (Width==4608 || Width==11520))
+             if constexpr(MovingOnly && !Resident && (Width==4320 || Width==4608 || Width==11520))
                  color=bits?from_half(reinterpret_cast<const unsigned short*>(src)[4ull*j+channel]):result;
              else {
                  const auto value=unpack(load_signal(src,j));
@@ -180,7 +180,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
    if(center||(sg.valid==1u&&sg.instance==cg.instance&&sg.flags==cg.flags)){
     float w=center?cw:nw;
     if(!center){const Vec3 dp=sg.p-cg.p,sa{from_half(sg.a.x),from_half(sg.a.y),from_half(sg.a.z)};w*=pow32(fmaxf(dot(cg.n,sg.n),0.f))*expf(-fabsf(dot(dp,cg.n))*rsqrtf(fmaxf(dot(dp,dp),1.e-6f))-4.f*length(ca-sa));}
-    const Vec4 sv=unpack(load_signal(src,j));if(!finite3({sv.x,sv.y,sv.z})){fail(p);return;}sum+=selected({sv.x,sv.y,sv.z},channel)*w;mass+=w;
+    const Vec4 sv=unpack(load_signal(src,j));if(!finite3({sv.x,sv.y,sv.z})){fail(p);return;}trace_donor(p,6u,i,j,w,sv);sum+=selected({sv.x,sv.y,sv.z},channel)*w;mass+=w;
    }
   }
   result=sum/fmaxf(mass,1.e-4f);
@@ -199,11 +199,11 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
  // terminal nine-site refinement from this aperture.
  if constexpr(Resident) {
      canonical[pixel*4u+channel]=p.register_motion && register_motion_surface(md)?
-         physical:denoise_native::canonical_physical_transfer(physical);
+         physical:denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
  } else {
- float output=denoise_native::canonical_physical_transfer(physical);
+ float output=denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
  if(repeated_lobe)output=resolve_held_apertures<Width,Height>(p,i,observation,physical);
- if constexpr(Width==4608 || Width==11520) {
+ if constexpr(Width==4320 || Width==4608 || Width==11520) {
      if(cls==kSurfaceGlossy)output=combine_previous_footprint(p,i,output);
  }
  canonical[pixel*4u+channel]=output;
@@ -214,6 +214,7 @@ __device__ __forceinline__ void view_chart_final_dispatch(EncodedAtrousNativePar
 #define LFS_VIEW_FINAL_ENTRY(Name,Width,Height) \
 extern "C" __global__ void lfs_encoded_atrous_view_final_##Name(EncodedAtrousNativeParams p){if(!valid_params<Width,Height>(p)){if(threadIdx.x==0u)fail(p,kFrameStatusInvalidLayout);return;}view_chart_final_dispatch<Width,Height>(p);}
 LFS_VIEW_FINAL_ENTRY(2k,4608,2048)
+LFS_VIEW_FINAL_ENTRY(go,4320,2560)
 LFS_VIEW_FINAL_ENTRY(4k,11520,2160)
 LFS_VIEW_FINAL_ENTRY(8k,23040,4320)
 #undef LFS_VIEW_FINAL_ENTRY
@@ -223,6 +224,7 @@ extern "C" __global__ void lfs_moving_panel_##Name(EncodedAtrousNativeParams p){
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0)fail(p,kFrameStatusInvalidLayout);return;} \
  view_chart_final_dispatch<Width,Height,true>(p); }
 LFS_MOVING_PANEL_ENTRY(2k,4608,2048)
+LFS_MOVING_PANEL_ENTRY(go,4320,2560)
 LFS_MOVING_PANEL_ENTRY(4k,11520,2160)
 LFS_MOVING_PANEL_ENTRY(8k,23040,4320)
 #undef LFS_MOVING_PANEL_ENTRY
@@ -232,6 +234,7 @@ extern "C" __global__ void lfs_resident_panel_##Name(EncodedAtrousNativeParams p
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0)fail(p,kFrameStatusInvalidLayout);return;} \
  view_chart_final_dispatch<Width,Height,false,true>(p); }
 LFS_RESIDENT_PANEL_ENTRY(2k,4608,2048)
+LFS_RESIDENT_PANEL_ENTRY(go,4320,2560)
 LFS_RESIDENT_PANEL_ENTRY(4k,11520,2160)
 LFS_RESIDENT_PANEL_ENTRY(8k,23040,4320)
 #undef LFS_RESIDENT_PANEL_ENTRY

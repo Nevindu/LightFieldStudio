@@ -25,7 +25,7 @@ __device__ __forceinline__ void finish_field_record(AngularFieldSample &record,u
 template<int Width,int Height>
 __device__ void build_diffuse_surface_field(const EncodedAtrousNativeParams &p,unsigned cell) {
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-    const bool bands=(Width==4608 || Width==11520) && !p.resident_storage && !p.hold_same && p.register_motion && p.static_view_count>1u;
+    const bool bands=(Width==4320 || Width==4608 || Width==11520) && !p.resident_storage && !p.hold_same && p.register_motion && p.static_view_count>1u;
     const unsigned band_lane=bands?cell&7u:0u;
     if(bands)cell>>=3u;
 #else
@@ -170,7 +170,7 @@ __device__ void build_motion_field(const EncodedAtrousNativeParams &p) {
     if (cell >= p.motion_cell_count) {
         unsigned first=p.motion_cell_count;
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-        if((Width==4608 || Width==11520) && !p.resident_storage && !p.hold_same && p.register_motion && p.static_view_count>1u) {
+        if((Width==4320 || Width==4608 || Width==11520) && !p.resident_storage && !p.hold_same && p.register_motion && p.static_view_count>1u) {
             first=(first+255u)&~255u;
             if(cell>=first)integrate_aperture_rows<Width,Height>(p,cell-first);
             return;
@@ -501,6 +501,7 @@ __device__ __forceinline__ float resolve_motion_field(const EncodedAtrousNativeP
 #define LFS_MOTION_FIELD(Name,Width,Height) \
 extern "C" __global__ void lfs_build_epipolar_##Name(EncodedAtrousNativeParams p) {build_motion_field<Width,Height>(p);}
 LFS_MOTION_FIELD(2k,4608,2048)
+LFS_MOTION_FIELD(go,4320,2560)
 LFS_MOTION_FIELD(4k,11520,2160)
 LFS_MOTION_FIELD(8k,23040,4320)
 #undef LFS_MOTION_FIELD

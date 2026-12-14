@@ -12,15 +12,14 @@ __device__ __forceinline__ bool held_measurement_surface(unsigned md) {
 }
 
 #ifdef LFS_ENCODED_PLAIN_CURRENT
-__device__ __forceinline__ float held_physical_radiance(float display) {
-    const float exposed=display<=.04045f?display/12.92f:__powf((display+.055f)/1.055f,2.4f);
-    return -log1pf(-fminf(exposed,.99999994f));
+__device__ __forceinline__ float held_physical_radiance(float display, unsigned linear_hdr) {
+    return denoise_native::canonical_to_physical(display, linear_hdr);
 }
 __device__ __forceinline__ float accumulate_held_panel(const EncodedAtrousNativeParams &p,unsigned i,float current,float x=0.f,float y=0.f,float variance=-1.f) {
     auto *bank=reinterpret_cast<float*>(p.stationary_weights);
     const float prior_count=bank[3ull*p.count+i];
     const float count=fminf(prior_count+1.f,32.f);
-    const float linear=held_physical_radiance(current);
+    const float linear=held_physical_radiance(current,p.linear_hdr);
     const float old=prior_count>0.f?bank[2ull*p.count+i]:linear;
     const auto md=reinterpret_cast<const AtlasObservation*>(p.packed_observation)[i].metadata;
     float gain=1.f/count;
@@ -40,7 +39,7 @@ __device__ __forceinline__ float accumulate_held_panel(const EncodedAtrousNative
     }
     const float mean=fmaf(gain,linear-old,old);
     bank[2ull*p.count+i]=mean;bank[3ull*p.count+i]=count;
-    return denoise_native::canonical_physical_transfer(fmaxf(mean,0.f));
+    return denoise_native::canonical_physical_transfer(fmaxf(mean,0.f), p.linear_hdr);
 }
 #endif
 __device__ void collect_held_measurement(const EncodedAtrousNativeParams &p,unsigned i) {
@@ -84,8 +83,7 @@ __device__ void collect_held_measurement(const EncodedAtrousNativeParams &p,unsi
             exposure[i]=make_float2(0.f,0.f);
             if(same && prior_count) {
                 const float display=reinterpret_cast<const float*>(p.canonical)[4u*(i/3u)+i%3u];
-                const float t=display<=.04045f?display/12.92f:__powf((display+.055f)/1.055f,2.4f);
-                exposure[i]=make_float2(-log1pf(-fminf(t,.99999994f)),1.f);
+                exposure[i]=make_float2(denoise_native::canonical_to_physical(display,p.linear_hdr),1.f);
             }
         }
         const unsigned count=min(prior_count+1u,65535u);
@@ -106,7 +104,7 @@ __device__ void collect_held_measurement(const EncodedAtrousNativeParams &p,unsi
         else if(p.hold_same==1u) {
             // No writer of the current panel has been enqueued yet.
             const float previous=reinterpret_cast<const float*>(p.canonical)[4u*(i/3u)+i%3u];
-            bank[2ull*p.count+i]=held_physical_radiance(previous);
+            bank[2ull*p.count+i]=held_physical_radiance(previous,p.linear_hdr);
             bank[3ull*p.count+i]=1.f;
         }
     }
@@ -200,15 +198,14 @@ __device__ void present_held_measurement(const EncodedAtrousNativeParams &p,unsi
     const float av=from_half(ch==0u?albedo.x:(ch==1u?albedo.y:albedo.z));
     const float modulation=sqrtf(fmaf(av,av,.01f));
     const float x=modulation*ma/wa,y=modulation*mb/wb;
-    const float exposed=baseline<=.04045f?baseline/12.92f:__powf((baseline+.055f)/1.055f,2.4f);
-    const float linear=-log1pf(-fminf(exposed,.99999994f));
+    const float linear=denoise_native::canonical_to_physical(baseline,p.linear_hdr);
     const float coherent=fmaxf((x-linear)*(y-linear),0.f);
     const float fa=float(na)/float(count),fb=1.f-fa;
     const float sa_mean=fa*modulation*sa/wa,sb_mean=fb*modulation*sb/wb;
     const float uncertainty=fmaf(sa_mean,sa_mean,sb_mean*sb_mean);
     const float gain=coherent/fmaxf(coherent+uncertainty,1.e-20f);
     const float target=fmaf(fb,y-x,x);
-    const float desired=gain>0.f?denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(gain,target-linear,linear))):baseline;
+    const float desired=gain>0.f?denoise_native::canonical_physical_transfer(fmaxf(0.f,fmaf(gain,target-linear,linear)), p.linear_hdr):baseline;
     const float2 previous=history[i];
     const float allowed=fabsf(baseline-previous.x);
     const float value=fminf(previous.y+allowed,fmaxf(previous.y-allowed,desired));
@@ -234,6 +231,10 @@ constexpr int kHeldSamples=25;
 extern "C" __global__ void lfs_present_held_es_2k(EncodedAtrousNativeParams p) {
     const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i<p.count)present_held_measurement<4608,kHeldSamples>(p,i);
+}
+extern "C" __global__ void lfs_present_held_es_go(EncodedAtrousNativeParams p) {
+    const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i<p.count)present_held_measurement<4320,kHeldSamples>(p,i);
 }
 extern "C" __global__ void lfs_present_held_es_4k(EncodedAtrousNativeParams p) {
     const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;

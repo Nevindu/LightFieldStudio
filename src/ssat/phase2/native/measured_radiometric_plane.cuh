@@ -147,7 +147,7 @@ __device__ __forceinline__ void build_plane_pair_weights(float *edges,const floa
 
 
 template<bool SharedEdges=false>
-__device__ __forceinline__ void prefilter_plane_exposure(Half4 *raw,Half4 *filtered,
+__device__ __forceinline__ void prefilter_plane_exposure(float radiance_clamp_max,Half4 *raw,Half4 *filtered,
         float *raw_luma,float *filtered_luma,unsigned thread,const float *edges=nullptr,float *response=nullptr) {
     constexpr int sw=38,count=38*22;
     Half4 pending[2]{};
@@ -175,7 +175,7 @@ __device__ __forceinline__ void prefilter_plane_exposure(Half4 *raw,Half4 *filte
         }
         Vec3 base{v.x,v.y,v.z};
         const float avg=fmaxf(safe_luminance(neighbors*.125f),.01f),isolation=z/avg;
-        if(isolation>3.f) {
+        if(LFS_SSAT_ADAPTIVE_OUTLIER_SUPPRESSION && isolation>3.f) {
             const float tv=fmaxf(z,.01f)+(20.f+(10.f-20.f)/48.f)*.5f;
             const float limit=fmaxf(tv+.7f*(avg*3.f-tv),.1f);
             if(z>limit) {
@@ -183,7 +183,7 @@ __device__ __forceinline__ void prefilter_plane_exposure(Half4 *raw,Half4 *filte
                 base=base*fminf(limit*compressed/fmaxf(z,1.e-3f),1.f);
             }
         }
-        const auto mean=clamp3(base+(sum/fmaxf(mass,1.e-4f)-base)*.24f,0.f,500.f);
+        const auto mean=clamp3(base+(sum/fmaxf(mass,1.e-4f)-base)*.24f,0.f,radiance_clamp_max);
         const float variation=fmaxf(second-first*first,z*.08f);
         const float variance=fmaxf(v.w+.3f*(fmaxf(variation,.001f)-v.w),.001f);
         pending[pass]=pack({mean.x,mean.y,mean.z,variance});
@@ -236,7 +236,7 @@ __device__ __forceinline__ void plane_exposure(const EncodedAtrousNativeParams &
     if constexpr(Width==4608)use_axes=__syncthreads_and(gray_glossy);
 #endif
 
-    prefilter_plane_exposure(raw,filtered,raw_luma,filtered_luma,thread);
+    prefilter_plane_exposure(p.radiance_clamp_max,raw,filtered,raw_luma,filtered_luma,thread);
     if(use_axes) {
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
         if constexpr(Width==4608) {
@@ -333,7 +333,7 @@ __device__ __forceinline__ bool measure_uniform_diffuse_plane(
             fail(p);
             z={};
         }
-        z=clamp3({z.x*inverse_modulation.x,z.y*inverse_modulation.y,z.z*inverse_modulation.z},0.f,500.f);
+        z=clamp3({z.x*inverse_modulation.x,z.y*inverse_modulation.y,z.z*inverse_modulation.z},0.f,p.radiance_clamp_max);
         const auto signal=pack({z.x,z.y,z.z,1.e-4f});
         raw[j]=signal;
         const auto rounded=unpack(signal);
@@ -346,7 +346,7 @@ __device__ __forceinline__ bool measure_uniform_diffuse_plane(
     auto *edges=reinterpret_cast<float*>(guides);
     auto *response=edges+sw*sh;
     build_plane_pair_weights(edges,raw_luma,lane);
-    prefilter_plane_exposure<true>(raw,filtered,raw_luma,edges,lane,edges,response);
+    prefilter_plane_exposure<true>(p.radiance_clamp_max,raw,filtered,raw_luma,edges,lane,edges,response);
     plane_exposure_axes<Width,false,true>(p,filtered,raw,edges,nullptr,int(lane),response);
     return true;
 }

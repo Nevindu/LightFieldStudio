@@ -1,6 +1,7 @@
 #include "lightfield_framebuffer.h"
 
 #include "file_hash.h"
+#include "ssat/phase1/falcor_go_mapping.h"
 
 #include <algorithm>
 #include <array>
@@ -221,6 +222,8 @@ LenticularParams load_lenticular_params_from_scene(
     params.view_count = std::max(1u, clamp_dimension(view_count, params.view_count));
     params.pitch = std::max(0.001, pitch);
     params.slant = angle;
+    params.falcor_nominal = extract_number_from_pos(text, lenticular_pos, "falcor_nominal", 0.0) == 1.0;
+    params.phase_tangent = extract_number_from_pos(text, lenticular_pos, "tan_tilt", std::tan(angle));
     params.offset = offset;
     params.center = params.pitch > 0.0 ? params.offset / params.pitch : params.center;
     return params;
@@ -258,6 +261,7 @@ LightFieldGeometryParams load_lightfield_geometry_from_scene(
         return geometry;
     }
 
+    geometry.view_spacing = extract_number_from_pos(text, geometry_pos, "view_spacing", 0.0);
     geometry.focal_distance = focal_distance;
     geometry.fov_h_degrees = fov_h_degrees;
     geometry.aspect = aspect;
@@ -337,6 +341,7 @@ size_t LightFieldFrameBuffer::subpixel_index(uint32_t x, uint32_t y, uint32_t ch
 }
 
 uint32_t view_id_for_subpixel(uint32_t x, uint32_t y, uint32_t channel, const LenticularParams &params) {
+    if (params.falcor_nominal) return lightfield::falcor_nominal_view(3u*x+channel, y, params.view_count, float(params.pitch), float(params.phase_tangent), float(params.offset));
     const uint32_t safe_view_count = std::max(1u, params.view_count);
     const float period = std::max(0.001f, static_cast<float>(params.pitch));
     const float d = 3.0f * static_cast<float>(x) +
@@ -376,7 +381,9 @@ LightFieldRaySample lightfield_ray_sample_for_subpixel(
     const double u = lenticular.view_count > 1u ? static_cast<double>(sample.view_id) / denom : 0.5;
     const double array_angle_rad = geometry.array_angle_degrees * kPi / 180.0;
     const double view_angle = (u - 0.5) * array_angle_rad;
-    sample.camera_local_x = geometry.focal_distance * std::tan(view_angle);
+    sample.camera_local_x = geometry.view_spacing > 0.0
+        ? lightfield::uniform_view_position(sample.view_id, lenticular.view_count, float(geometry.view_spacing))
+        : geometry.focal_distance * std::tan(view_angle);
     sample.camera_local_y = 0.0;
     sample.camera_local_z = 0.0;
 

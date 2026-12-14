@@ -1,4 +1,6 @@
 #include "ssat/phase3/physical_lf_reprojection_taa.h"
+#include "ssat/output_domain.h"
+#include "ssat/phase1/falcor_go_mapping.h"
 #include "ssat/phase3/native/early_measurement_runtime.h"
 
 #include "ssat/phase3/history_lifecycle.h"
@@ -109,7 +111,7 @@ void populate_view_positions(phase3_native::Phase3Params &params) noexcept {
         const float angle =
             (unit - 0.5f) * params.array_angle_radians;
         params.view_positions[view] =
-            params.focal_distance * std::tan(angle);
+            params.view_spacing > 0.f ? lightfield::uniform_view_position(view,view_count,params.view_spacing) : params.focal_distance * std::tan(angle);
     }
     for (uint32_t view = 0u; view < inline_count; ++view) {
         const uint32_t neighbor = view + 1u < inline_count
@@ -125,7 +127,7 @@ void populate_view_positions(phase3_native::Phase3Params &params) noexcept {
 make_extended_view_luts(
     uint32_t view_count,
     float focal_distance,
-    float array_angle_radians) {
+    float array_angle_radians, float view_spacing) {
     view_count = std::max(view_count, 1u);
     std::vector<float> positions(view_count);
     std::vector<float> inverse_spacings(view_count);
@@ -133,7 +135,7 @@ make_extended_view_luts(
         const float unit = view_count > 1u
             ? static_cast<float>(view) / static_cast<float>(view_count - 1u)
             : 0.5f;
-        positions[view] = focal_distance * std::tan(
+        positions[view] = view_spacing > 0.f ? lightfield::uniform_view_position(view,view_count,view_spacing) : focal_distance * std::tan(
             (unit - 0.5f) * array_angle_radians);
     }
     for (uint32_t view = 0u; view < view_count; ++view) {
@@ -220,9 +222,9 @@ struct AffineMetricValue {
     const double derivative_scale = std::abs(
         static_cast<double>(params.focal_distance) *
         params.phase_to_angle_scale);
-    const double derivative_minimum = derivative_scale *
+    const double derivative_minimum = params.view_spacing > 0.f ? double(params.view_spacing)*params.view_count/params.pitch : derivative_scale *
         (1.0 + tangent_minimum * tangent_minimum);
-    const double derivative_maximum = derivative_scale *
+    const double derivative_maximum = params.view_spacing > 0.f ? double(params.view_spacing)*params.view_count/params.pitch : derivative_scale *
         (1.0 + tangent_maximum * tangent_maximum);
     const double sigma_ratio = static_cast<double>(
         params.inverse_sigma_u_views / params.inverse_sigma_x_lattice);
@@ -509,7 +511,7 @@ struct PhysicalLfReprojectionTaa::Impl {
                     config.lenticular.view_count,
                     static_cast<float>(config.geometry.focal_distance),
                     static_cast<float>(
-                        config.geometry.array_angle_degrees * kPi / 180.0));
+                        config.geometry.array_angle_degrees * kPi / 180.0), float(config.geometry.view_spacing));
             if (config.lenticular.view_count >
                 phase3_native::kInlinePhase3ViewCount) {
                 extended_view_positions = device->create_buffer<float>(
@@ -775,6 +777,7 @@ backend::Result<backend::ProcessOutput> PhysicalLfReprojectionTaa::process(
     const SupportProfile profile = support_profile(impl_->config.lane);
 
     phase3_native::Phase3Params params{};
+    params.radiance_clamp_max = ssat_radiance_clamp_max();
 
     params.current_phase2 = use_compact_phase2
         ? temporal_current.packed_signal_address : 0u;
@@ -823,6 +826,8 @@ backend::Result<backend::ProcessOutput> PhysicalLfReprojectionTaa::process(
         phase_transform_matrix(current_layout.local_to_world));
     params.previous_world_to_local = native_matrix(inverse(
         phase_transform_matrix(previous_layout.local_to_world)));
+    params.falcor_nominal = impl_->config.lenticular.falcor_nominal;
+    params.view_spacing = float(impl_->config.geometry.view_spacing);
     params.output_width = impl_->output_extent.width;
     params.output_height = impl_->output_extent.height;
     params.view_count = std::max(impl_->config.lenticular.view_count, 1u);
@@ -845,6 +850,7 @@ backend::Result<backend::ProcessOutput> PhysicalLfReprojectionTaa::process(
     params.inverse_pitch = 1.0f / params.pitch;
     params.slant_tangent = std::tan(
         static_cast<float>(impl_->config.lenticular.slant));
+    if(params.falcor_nominal) params.slant_tangent = float(impl_->config.lenticular.phase_tangent);
     params.offset = static_cast<float>(impl_->config.lenticular.offset);
     params.focal_distance = static_cast<float>(
         impl_->config.geometry.focal_distance);
@@ -945,7 +951,7 @@ backend::Result<backend::ProcessOutput> PhysicalLfReprojectionTaa::process(
                 m.current_angular_residuals=temporal_current.current_angular_residuals;
             }
         }
-        if (!impl_->split_history && !impl_->motion_current && impl_->phase_state.repeated_camera()) {
+        if (!impl_->config.post_angular_input && !impl_->split_history && !impl_->motion_current && impl_->phase_state.repeated_camera()) {
             if (!radiance || radiance->size() != context.sample_extent.area())
                 return backend::Result<backend::ProcessOutput>::failure({backend::ErrorCode::ResourceMismatch,"Stationary reconstruction requires full raw radiance."});
             m.stationary_radiance = native_address(*radiance);
@@ -960,7 +966,7 @@ backend::Result<backend::ProcessOutput> PhysicalLfReprojectionTaa::process(
             m.measurement_write=native_address(impl_->measurement[write_index].view());
         }
 
-        const bool moving_panel=regular_layout && impl_->motion_current &&
+        const bool moving_panel=!impl_->config.post_angular_input && regular_layout && impl_->motion_current &&
             (context.sample_extent.width==4608u || context.sample_extent.width==11520u);
         if(moving_panel) {
             const size_t count=context.sample_extent.area();

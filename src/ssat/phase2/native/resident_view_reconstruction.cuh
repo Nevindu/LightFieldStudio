@@ -21,14 +21,14 @@ __device__ void finish_registered_site(const EncodedAtrousNativeParams &p) {
         // Previously removed light scales with the available center radiance.
         // Additional angular radiance is an absolute, nonnegative observation.
         const float corrected=transported<0.f?fmaf(physical,transported,physical):physical+transported;
-        image[slot]=denoise_native::canonical_physical_transfer(fmaxf(0.f,corrected));
+        image[slot]=denoise_native::canonical_physical_transfer(fmaxf(0.f,corrected), p.linear_hdr);
         return;
     }
     const auto *measurement=reinterpret_cast<const Half4*>(p.scratch_a);
     const Vec4 current=unpack(measurement[i]);
     const float depth=center.hit_distance*reinterpret_cast<const float*>(p.static_inverse_ray_length)[i];
     if(current.w<0.f || !(depth>0.f)) {
-        image[slot]=denoise_native::canonical_physical_transfer(physical);
+        image[slot]=denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
         return;
     }
     const float parallax=(1.f-1.f/depth)*p.atlas_inverse_dx;
@@ -134,7 +134,7 @@ __device__ void finish_registered_site(const EncodedAtrousNativeParams &p) {
     // side invalidates one-sided angular extrapolation. Missing views, missing
     // samples and clipped footprints carry no evidence of foreground occlusion.
     if(measured_sides==3u && incomplete_sides==0u && unblocked_sides!=3u) {
-        image[slot]=denoise_native::canonical_physical_transfer(physical);
+        image[slot]=denoise_native::canonical_physical_transfer(physical, p.linear_hdr);
         return;
     }
     const auto a=center.linear_albedo_rgb_diffuse_factor;
@@ -148,12 +148,13 @@ __device__ void finish_registered_site(const EncodedAtrousNativeParams &p) {
         const auto delta=to_half(change<0.f?fmaxf(-1.f,change/physical):change);
         residuals[i]=(delta&0x7c00u)!=0x7c00u?delta:0u;
     }
-    image[slot]=denoise_native::canonical_physical_transfer(result);
+    image[slot]=denoise_native::canonical_physical_transfer(result, p.linear_hdr);
 }
 }
 #define LFS_REGISTERED(Name,Width,Height) \
 extern "C" __global__ void lfs_finish_registered_##Name(EncodedAtrousNativeParams p) {finish_registered_site<Width,Height>(p);}
 LFS_REGISTERED(2k,4608,2048)
+LFS_REGISTERED(go,4320,2560)
 LFS_REGISTERED(4k,11520,2160)
 LFS_REGISTERED(8k,23040,4320)
 #undef LFS_REGISTERED

@@ -25,9 +25,9 @@ __device__ __forceinline__ void collect_repeated_es(const EncodedAtrousNativePar
     const float ax=from_half(ab.x),ay=from_half(ab.y),az=from_half(ab.z);
     // A physical ray at each site supplies all three raw components. Carry
     // their linear demodulated mean from independent same-pose exposures.
-    const Vec4 es{from_half(to_half(fminf(500.f,raw.x/sqrtf(fmaf(ax,ax,.01f))))),
-        from_half(to_half(fminf(500.f,raw.y/sqrtf(fmaf(ay,ay,.01f))))),
-        from_half(to_half(fminf(500.f,raw.z/sqrtf(fmaf(az,az,.01f))))),1.e-4f};
+    const Vec4 es{from_half(to_half(fminf(p.radiance_clamp_max,raw.x/sqrtf(fmaf(ax,ax,.01f))))),
+        from_half(to_half(fminf(p.radiance_clamp_max,raw.y/sqrtf(fmaf(ay,ay,.01f))))),
+        from_half(to_half(fminf(p.radiance_clamp_max,raw.z/sqrtf(fmaf(az,az,.01f))))),1.e-4f};
     float old_n=p.hold_same==1u?0.f:state[2ull*p.count+i];
     if(!(old_n>=1.f && old_n<=65535.f) || !field_same_physical_ray(p,i,observation))old_n=0.f;
     float mean=sample,raw_squares=0.f,n=1.f;

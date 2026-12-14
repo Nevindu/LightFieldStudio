@@ -44,7 +44,7 @@ __device__ __forceinline__ void view_chart_refinement(EncodedAtrousNativeParams 
  const bool finite_lobe=!StreamNear && Directional && CompactColors && cg.flags==kSurfaceGlossy &&
         p.regular_measurement_geometry &&
         !(reinterpret_cast<const denoise_native::TemporalSample32*>(p.regular_measurement_geometry)[index].metadata&(1u<<30u));
- const bool optical=CompactColors && (Width==4608 || Width==11520) && (narrow_lobe || finite_lobe) &&
+ const bool optical=CompactColors && (Width==4320 || Width==4608 || Width==11520) && (narrow_lobe || finite_lobe) &&
                     dot(receiver_axis,receiver_axis)>.5f;
  float rough_width=0.f,inner_spread=0.f,inner_optical_mass=0.f,angular_variance=0.f;
  const bool mixed_interface=optical && narrow_lobe && cg.a.w!=0u;
@@ -122,7 +122,7 @@ __device__ __forceinline__ void view_chart_refinement(EncodedAtrousNativeParams 
   if(validity!=1u||sg.instance!=cg.instance||flags!=cg.flags)continue;
 #if defined(LFS_CHART_USE_SHARED_INVERSE) && defined(LFS_ENCODED_GLOSSY_MEASUREMENT)
   Vec3 packed_axis{};
-  if constexpr(CompactColors && (Width==4608 || Width==11520)) {
+  if constexpr(CompactColors && (Width==4320 || Width==4608 || Width==11520)) {
       packed_axis=sg.n;
       sg.n=chart_direction<false>(sg.n);
   }
@@ -230,6 +230,12 @@ __device__ __forceinline__ void view_chart_refinement(EncodedAtrousNativeParams 
   if(q_density_information>0.f && sk)
       w*=calibrated_density_ratio(fmaxf(vv,1.e-20f),q_inverse_twice_center,q_density_information);
 #endif
+  if constexpr(!MovingCache) {
+      const unsigned tid_trace=chart_template_id(p,index);
+      const unsigned bits_trace=reinterpret_cast<const unsigned*>(p.view_chart_offsets)[size_t(tid_trace)*34u+k];
+      const unsigned donor_trace=unsigned(int(index)+int(static_cast<short>(bits_trace))+int(static_cast<short>(bits_trace>>16u))*Width);
+      trace_donor(p,5u,index,donor_trace,w,raw);
+  }
   known=known&&(sk||w==0.f);mass+=w;
 #ifdef LFS_ENCODED_PLAIN_CURRENT
   carrier_sum+=component*w;
@@ -297,7 +303,7 @@ __device__ __forceinline__ void view_chart_refinement(EncodedAtrousNativeParams 
  if(cache_geometry) {
      auto *cache=reinterpret_cast<unsigned*>(p.regular_repeat_state);
 #ifdef LFS_CHART_USE_SHARED_INVERSE
-     if constexpr(CompactColors && (Width==4608 || Width==11520)) {
+     if constexpr(CompactColors && (Width==4320 || Width==4608 || Width==11520)) {
          // The center always uses its exact fixed coefficient. Use that byte
          // to carry the ninth tap when the center occurs earlier in the template.
          unsigned low=0u,high=0u;

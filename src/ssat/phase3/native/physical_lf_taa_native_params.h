@@ -112,6 +112,9 @@ struct Phase3Params {
     std::uint64_t extended_inverse_view_spacings{};
     std::uint32_t extended_view_count{};
     std::uint64_t native_first_history_head{};
+    std::uint32_t falcor_nominal{};
+    float view_spacing{};
+    float radiance_clamp_max{500.f};
 };
 
 static_assert(std::is_standard_layout_v<Float4>);

@@ -301,8 +301,8 @@ bool remove_integrator_denoiser(
     return true;
 }
 
-bool set_integrator_max_depth_16(
-    std::string &text,
+bool set_integrator_max_depth(
+    std::string &text, uint32_t max_depth,
     std::vector<std::string> &errors) {
     // Only match direct members; a denoiser may have its own nested parameters.
     const auto direct_key = [&](std::string_view key, size_t open, size_t end) {
@@ -346,7 +346,7 @@ bool set_integrator_max_depth_16(
     if (param_key == std::string::npos) {
         const bool has_members = direct_key({}, integrator_open, integrator_end) != std::string::npos;
         text.insert(integrator_open + 1u,
-            std::string{"\"param\":{\"max_depth\":16}"} +
+            std::string{"\"param\":{\"max_depth\":"} + std::to_string(max_depth) + "}" +
             (has_members ? "," : ""));
         return true;
     }
@@ -365,7 +365,7 @@ bool set_integrator_max_depth_16(
     if (depth_key == std::string::npos) {
         const bool has_members = direct_key({}, param_open, param_end) != std::string::npos;
         text.insert(param_open + 1u,
-            std::string{"\"max_depth\":16"} + (has_members ? "," : ""));
+            std::string{"\"max_depth\":"} + std::to_string(max_depth) + (has_members ? "," : ""));
         return true;
     }
     const size_t colon = text.find(':', depth_key);
@@ -383,7 +383,7 @@ bool set_integrator_max_depth_16(
         errors.emplace_back("Integrator max_depth must be an unsigned integer.");
         return false;
     }
-    text.replace(first, end - first, "16");
+    text.replace(first, end - first, std::to_string(max_depth));
     return true;
 }
 
@@ -606,7 +606,7 @@ PreparedSceneResult prepare_render_scene(
     return prepare_render_scene(source_scene,output_scene,width,height,StudioFramebuffer::Normal);
 }
 PreparedSceneResult prepare_render_scene(const std::filesystem::path& source_scene,const std::filesystem::path& output_scene,
-                                        uint32_t width,uint32_t height, StudioFramebuffer mode) {
+                                        uint32_t width,uint32_t height, StudioFramebuffer mode, uint32_t max_depth) {
     PreparedSceneResult result;
     result.source_scene = source_scene;
     result.output_scene = output_scene;
@@ -614,7 +614,7 @@ PreparedSceneResult prepare_render_scene(const std::filesystem::path& source_sce
     result.height = height;
     result.source_hash = fnv1a64_file_hex(source_scene);
 
-    if (width == 0u || height == 0u) {
+    if (width == 0u || height == 0u || max_depth == 0u || max_depth > 64u) {
         result.errors.push_back("render scene scene resolution must have positive width and height.");
         return result;
     }
@@ -629,7 +629,7 @@ PreparedSceneResult prepare_render_scene(const std::filesystem::path& source_sce
     const bool radiance_collector_ok =
         replace_camera_radiance_collector_with_normal(text, width, height, result.errors, mode);
     result.camera_radiance_collector_rewritten = radiance_collector_ok;
-    const bool trace_depth_ok = set_integrator_max_depth_16(text, result.errors);
+    const bool trace_depth_ok = set_integrator_max_depth(text, max_depth, result.errors);
     const bool denoiser_ok =
         update_integrator_denoiser(text, result.errors);
     if (denoiser_ok) {

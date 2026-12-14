@@ -50,7 +50,8 @@ __device__ __forceinline__ ContinuousPoint rgb_continuous_point(
         const float tangent = calibrated_tangent(angle);
         if (!finitef(tangent)) return result;
         result.u_x = params.focal_distance * tangent;
-        const float du_dphase = params.focal_distance *
+        if(params.view_spacing > 0.f) result.u_x = params.view_spacing*float(params.view_count)*(.5f-result.wrapped_phase*params.inverse_pitch);
+        const float du_dphase = params.view_spacing > 0.f ? -params.view_spacing*float(params.view_count)*params.inverse_pitch : params.focal_distance *
             (1.0f + tangent * tangent) * params.phase_to_angle_scale;
         result.du_dp = du_dphase;
         result.du_dy = du_dphase * 3.0f * params.slant_tangent;
@@ -260,8 +261,8 @@ __device__ __forceinline__ FixedPhaseTaps project_rgb_manifold_taps(
         const float angle = phase_coordinate * params.phase_to_angle_scale +
             params.phase_angle_bias;
         const float tangent = calibrated_tangent(angle);
-        const float u_x = params.focal_distance * tangent;
-        const float du_dphase = params.focal_distance *
+        const float u_x = params.view_spacing > 0.f ? params.view_spacing*float(params.view_count)*(.5f-phase_coordinate*params.inverse_pitch) : params.focal_distance * tangent;
+        const float du_dphase = params.view_spacing > 0.f ? -params.view_spacing*float(params.view_count)*params.inverse_pitch : params.focal_distance *
             (1.0f + tangent * tangent) * params.phase_to_angle_scale;
         if (!finitef(tangent) || !finitef(u_x) || !finitef(du_dphase)) {
             state.projection_invalid = true;

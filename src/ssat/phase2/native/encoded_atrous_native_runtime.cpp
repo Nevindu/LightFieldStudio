@@ -41,6 +41,7 @@ namespace {
 } // namespace
 
 ExtentProfile extent_profile(backend::Extent2D extent) noexcept {
+    if (extent == backend::Extent2D{4320u, 2560u}) return ExtentProfile::Go;
     if (extent == backend::Extent2D{4608u, 2048u}) return ExtentProfile::K2;
     if (extent == backend::Extent2D{11520u, 2160u}) return ExtentProfile::K4;
     if (extent == backend::Extent2D{23040u, 4320u}) return ExtentProfile::K8;
@@ -61,7 +62,7 @@ backend::Error EncodedAtrousNativeRuntime::initialize(
     if (device_ == &device && valid() && execution_profile_ == profile) return {};
     device_ = nullptr;
     execution_profile_ = profile;
-    k2_ = {}; k4_ = {}; k8_ = {};
+    go_ = {}; k2_ = {}; k4_ = {}; k8_ = {};
     clear_submission();
     const std::vector<std::byte> image = read_binary(encoded_atrous_native_fatbin_path(profile));
     if (image.empty()) {
@@ -131,10 +132,12 @@ backend::Error EncodedAtrousNativeRuntime::initialize(
         }
         if(profile!=ExecutionProfile::General)kernels.step4_cached=module_.kernel((std::string{"lfs_encoded_atrous_view_chart_"}+suffix).c_str());
     };
+    bind(go_, "go");
     bind(k2_, "2k");
     bind(k4_, "4k");
     bind(k8_, "8k");
-    if (!::lfs::denoise::encoded_atrous::native::valid(k2_, execution_profile_) ||
+    if (!::lfs::denoise::encoded_atrous::native::valid(go_, execution_profile_) ||
+        !::lfs::denoise::encoded_atrous::native::valid(k2_, execution_profile_) ||
         !::lfs::denoise::encoded_atrous::native::valid(k4_, execution_profile_) ||
         !::lfs::denoise::encoded_atrous::native::valid(k8_, execution_profile_)) {
         return {backend::ErrorCode::BackendFailure,
@@ -146,6 +149,7 @@ backend::Error EncodedAtrousNativeRuntime::initialize(
 
 bool EncodedAtrousNativeRuntime::valid() const noexcept {
     return device_ != nullptr && module_.valid() &&
+        ::lfs::denoise::encoded_atrous::native::valid(go_, execution_profile_) &&
         ::lfs::denoise::encoded_atrous::native::valid(k2_, execution_profile_) &&
         ::lfs::denoise::encoded_atrous::native::valid(k4_, execution_profile_) &&
         ::lfs::denoise::encoded_atrous::native::valid(k8_, execution_profile_);
@@ -186,11 +190,11 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_atrous_pass(
         return {backend::ErrorCode::InvalidState,
                 "Encoded A-Trous pass dispatch contract is invalid."};
     }
-    const Kernels *kernels = profile == ExtentProfile::K2 ? &k2_ :
+    const Kernels *kernels = profile == ExtentProfile::Go ? &go_ : profile == ExtentProfile::K2 ? &k2_ :
         profile == ExtentProfile::K4 ? &k4_ : &k8_;
-    const std::uint32_t width = profile == ExtentProfile::K2 ? 4608u :
+    const std::uint32_t width = profile == ExtentProfile::Go ? 4320u : profile == ExtentProfile::K2 ? 4608u :
         profile == ExtentProfile::K4 ? 11520u : 23040u;
-    const std::uint32_t height = profile == ExtentProfile::K2 ? 2048u :
+    const std::uint32_t height = profile == ExtentProfile::Go ? 2560u : profile == ExtentProfile::K2 ? 2048u :
         profile == ExtentProfile::K4 ? 2160u : 4320u;
     const bool plain = execution_profile_ == ExecutionProfile::PlainCurrent;
     const bool directional=step==4u && !params.resident_storage && params.register_motion;
@@ -229,7 +233,7 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_atrous_pass(
         if(auto err=enqueue(chart,view_params,ocarina::make_uint3(params.view_chart_block_count,1u,1u),
                             ocarina::make_uint3(256u,1u,1u),commands))return err;
         if(plain && !params.resident_storage && params.register_motion && params.panel_samples &&
-           (profile==ExtentProfile::K2 || profile==ExtentProfile::K4)) {
+           (profile==ExtentProfile::Go || profile==ExtentProfile::K2 || profile==ExtentProfile::K4)) {
             if(!kernels->present_panel_samples.valid())return {backend::ErrorCode::InvalidState,"Ordinary panel sample kernel unavailable."};
             return enqueue(kernels->present_panel_samples,params,ocarina::make_uint3((params.count+255u)/256u,1u,1u),
                            ocarina::make_uint3(256u,1u,1u),commands);
@@ -242,7 +246,7 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_atrous_pass(
 
 backend::Error EncodedAtrousNativeRuntime::dispatch_final(ExtentProfile profile,const EncodedAtrousNativeParams &params,ocarina::CommandBatch &commands) noexcept {
  if(execution_profile_!=ExecutionProfile::GlossyMeasurement||!valid()||profile==ExtentProfile::Invalid||!glossy_measurement_compatible(params)||!params.canonical||!params.view_chart_ids||!params.view_chart_offsets||params.view_chart_wire!=0x56434832u||!std::isfinite(params.final_energy)||!(params.final_energy>0.f))return {backend::ErrorCode::InvalidState,"Native view final binding invalid; no fallback."};
- const Kernels *k=profile==ExtentProfile::K2?&k2_:profile==ExtentProfile::K4?&k4_:&k8_;
+ const Kernels *k=profile==ExtentProfile::Go?&go_:profile==ExtentProfile::K2?&k2_:profile==ExtentProfile::K4?&k4_:&k8_;
  const auto &panel=params.resident_storage?k->resident_panel:
      (params.register_motion && !params.hold_same?k->moving_panel:k->final);
  return enqueue(panel,params,ocarina::make_uint3((params.count+255u)/256u,1u,1u),ocarina::make_uint3(256u,1u,1u),commands);
@@ -254,7 +258,7 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_motion_field(ExtentProfile p
        (execution_profile_==ExecutionProfile::GlossyMeasurement && !params.regular_repeat_state) ||
        !params.motion_cell_sites || !params.motion_cell_values || !params.motion_cell_count)
         return {backend::ErrorCode::InvalidState,"Incomplete aperture radiance field."};
-    const auto &k=profile==ExtentProfile::K2?k2_:(profile==ExtentProfile::K4?k4_:k8_);
+    const auto &k=profile==ExtentProfile::Go?go_:profile==ExtentProfile::K2?k2_:(profile==ExtentProfile::K4?k4_:k8_);
     if(!k.build_epipolar.valid())return {backend::ErrorCode::BackendFailure,"Missing aperture field kernel."};
     if(!params.static_view_count || params.atlas_cells%params.static_view_count)
         return {backend::ErrorCode::InvalidState,"Invalid diffuse aperture lattice."};
@@ -266,7 +270,7 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_motion_field(ExtentProfile p
     }
     unsigned diffuse=2u*(params.atlas_cells/params.static_view_count);
     const bool bands=execution_profile_==ExecutionProfile::GlossyMeasurement &&
-        (profile==ExtentProfile::K2 || profile==ExtentProfile::K4) && !params.resident_storage &&
+        (profile==ExtentProfile::Go || profile==ExtentProfile::K2 || profile==ExtentProfile::K4) && !params.resident_storage &&
         !params.hold_same && params.register_motion && params.static_view_count>1u;
     if(bands && profile==ExtentProfile::K4) {
         const unsigned side=params.atlas_side;
@@ -281,10 +285,10 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_motion_field(ExtentProfile p
 
 backend::Error EncodedAtrousNativeRuntime::dispatch_held_es(ExtentProfile profile,
     const EncodedAtrousNativeParams &params, ocarina::CommandBatch &commands) noexcept {
-    if((profile!=ExtentProfile::K2 && profile!=ExtentProfile::K4) || !params.hold_state ||
+    if((profile!=ExtentProfile::Go && profile!=ExtentProfile::K2 && profile!=ExtentProfile::K4) || !params.hold_state ||
        !params.hold_same || !params.hold_previous || !params.canonical || !params.view_chart_offsets)
         return {backend::ErrorCode::InvalidState,"Incomplete repeated optical observations."};
-    const auto &k=profile==ExtentProfile::K2?k2_:k4_;
+    const auto &k=profile==ExtentProfile::Go?go_:profile==ExtentProfile::K2?k2_:k4_;
     if(!k.present_held_es.valid())return {backend::ErrorCode::BackendFailure,"Missing held optical reconstruction."};
     if(params.cell_coefficients && params.atlas_moments) {
         if(execution_profile_!=ExecutionProfile::GlossyMeasurement || params.resident_storage ||
@@ -305,7 +309,7 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_resident_registered(ExtentPr
     if(!params.resident_storage || profile==ExtentProfile::Invalid || !params.atlas || !params.atlas_side || !params.atlas_cells ||
        !params.scratch_a || !params.scratch_b || !params.canonical || !params.register_motion)
         return {backend::ErrorCode::InvalidState,"Incomplete active motion reconstruction."};
-    const auto &k=profile==ExtentProfile::K2?k2_:(profile==ExtentProfile::K4?k4_:k8_);
+    const auto &k=profile==ExtentProfile::Go?go_:profile==ExtentProfile::K2?k2_:(profile==ExtentProfile::K4?k4_:k8_);
     if(!k.finish_registered.valid())
         return {backend::ErrorCode::BackendFailure,"Missing motion registration kernel."};
     return enqueue(k.finish_registered,params,ocarina::make_uint3((params.count+255u)/256u,1u,1u),
@@ -315,9 +319,10 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_resident_registered(ExtentPr
 backend::Error EncodedAtrousNativeRuntime::dispatch_stationary(
     ExtentProfile profile, const EncodedAtrousNativeParams &params, ocarina::CommandBatch &commands) noexcept {
     if(profile==ExtentProfile::Invalid || !params.atlas || !params.atlas_side || !params.atlas_cells ||
-       !params.canonical || !params.scratch_a || !params.scratch_b || !params.view_chart_offsets)
+       (!params.canonical && execution_profile_!=ExecutionProfile::GlossyMeasurement) ||
+       !params.scratch_a || !params.scratch_b || !params.view_chart_offsets)
         return {backend::ErrorCode::InvalidState,"Incomplete stationary-view atlas."};
-    const auto &k=profile==ExtentProfile::K2?k2_:(profile==ExtentProfile::K4?k4_:k8_);
+    const auto &k=profile==ExtentProfile::Go?go_:profile==ExtentProfile::K2?k2_:(profile==ExtentProfile::K4?k4_:k8_);
     const auto block=ocarina::make_uint3(256,1,1);
     if(!params.stationary_weights || !params.weights_refresh || !params.rigid_records ||
        !k.geometry_check.valid() || !k.build_weights.valid() || !k.cached_color.valid())
@@ -330,7 +335,8 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_stationary(
     }
     if(auto e=enqueue(k.build_weights,params,grid,block,commands))return e;
     if(execution_profile_==ExecutionProfile::GlossyMeasurement) {
-        if(!params.cell_coefficients || !k.build_cells.valid() || !k.apply_cells.valid())
+        if(!params.cell_coefficients || !params.atlas_moments || !params.view_chart_ids ||
+           params.atlas_cells>params.count || !k.build_cells.valid() || !k.apply_cells.valid())
             return {backend::ErrorCode::ResourceMissing,"Missing stationary cell coefficients or kernels."};
         const auto cells=ocarina::make_uint3((params.atlas_cells+255)/256,1,1);
         if(auto e=enqueue(k.build_cells,params,cells,block,commands))return e;
@@ -353,11 +359,11 @@ backend::Error EncodedAtrousNativeRuntime::dispatch_init_prefilter(
         return {backend::ErrorCode::InvalidState,
                 "Encoded init/prefilter dispatch contract is invalid."};
     }
-    const Kernels *kernels = profile == ExtentProfile::K2 ? &k2_ :
+    const Kernels *kernels = profile == ExtentProfile::Go ? &go_ : profile == ExtentProfile::K2 ? &k2_ :
         profile == ExtentProfile::K4 ? &k4_ : &k8_;
-    const std::uint32_t width = profile == ExtentProfile::K2 ? 4608u :
+    const std::uint32_t width = profile == ExtentProfile::Go ? 4320u : profile == ExtentProfile::K2 ? 4608u :
         profile == ExtentProfile::K4 ? 11520u : 23040u;
-    const std::uint32_t height = profile == ExtentProfile::K2 ? 2048u :
+    const std::uint32_t height = profile == ExtentProfile::Go ? 2560u : profile == ExtentProfile::K2 ? 2048u :
         profile == ExtentProfile::K4 ? 2160u : 4320u;
     const bool direct_environment=!params.resident_storage && params.register_motion && params.deterministic_environment;
     const auto &step1=params.hold_state?

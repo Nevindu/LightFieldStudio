@@ -1,0 +1,34 @@
+{
+  "source": "C:\\Users\\nevi\\workspace\\Light field rendering\\Falcor\\data\\light_field\\textured_cornell\\cornell_glossy_textured.pyscene",
+  "sourceSHA256": "70722ff55569d8d104b3d9628ccaaa9bf874f39dceff8a3938907d9c3b03f5de",
+  "meshSourceSHA256": "c63e60276dbad7736d1a918bc1d9d727fd8965689659cb9bc9855c292e8bc25c",
+  "texturesSHA256": {
+    "floor.png": "8c6b02a5e17ab598194b9af60216cc87cfd37a80e081b14d84119cc1adddfbfa",
+    "backWall.png": "0ef30d6f0fa99cfcd18692cb863bdca95bf4c7dd6672c20ace0c4365c4b2d21d",
+    "ceiling.png": "e9665ceee72ea86e17283af9e8840d76a58a034ca16d2c7d491afc3df75de683",
+    "leftWall.png": "59dc082ae915aa6cf7be8807fe3b4e451f541a46cac26751eb3719b126790d7c",
+    "rightWall.png": "817df27b91170ea359c24d857ba2a90bb8075f3f4bb92ee75d3b01383b66e7c7",
+    "largeBox.png": "f3edffd953d2938cbeaa9f0dd3a4f6933b5902760a9e5ae417f38c405f6bff06",
+    "smallBox.png": "fb7438a7f8dd284c25ed80ee68786b4315329c384a1e80cc77e047362a7823c6"
+  },
+  "sceneSHA256": "d337da9449b52d6ce291d07562d2911de2cc4fba4a01e3efaf9950a035f94c50",
+  "geometry": "Eight transforms checked against source; explicit Falcor cube face UVs; unchanged Go camera/calibration.",
+  "materialMapping": "StandardMaterial opaque dielectric -> falcor_opaque: Frostbite diffuse plus correlated GGX and Schlick Fresnel. Roughness uses Falcor half storage, IOR 1.5. Validation pending.",
+  "comparisonReady": true,
+  "remainingValidation": [],
+  "rendered": true,
+  "validation": {
+    "validatedRun": "D:\\Falcor9-Benchmarks\\ssat-falcor-textured-glossy-validation\\20261207T232914052897Z",
+    "reportSHA256": "b3406c503bc9dab748cf1556d7e1b8ef08da473ec3b83e8f2fbc943a72485d5b",
+    "sceneSHA256": "d337da9449b52d6ce291d07562d2911de2cc4fba4a01e3efaf9950a035f94c50",
+    "practicalRadiometricParity": true,
+    "bitwiseBackendParity": false,
+    "strictDiffuseAlbedoMaximumTestPassed": false,
+    "materialScope": "Opaque dielectric Cornell, roughness .20, IOR 1.5, fixed Go/Point/six-bounce setup",
+    "sourceHashes": {
+      "LightFieldStudio\\backend\\Vision\\src\\render_core\\material\\falcor_opaque.cpp": "32daeae8b4352b5b481df871074d4e1fab9fca666db7c2ca8ece76b4460d747e",
+      "LightFieldStudio\\backend\\Vision\\src\\base\\mgr\\image_pool.cpp": "3b2993ef34658aa37574806814b363c49af04e6a2223953a505b51a7c9734c13",
+      "LightFieldStudio\\backend\\Vision\\src\\render_core\\shadernode\\image.cpp": "2036d6f425a69cb275977b8a622c00c5ce638768a795bbfe3677a4db6a6a823f"
+    }
+  }
+}

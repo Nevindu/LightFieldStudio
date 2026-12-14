@@ -43,7 +43,7 @@ __device__ __forceinline__ void refinement_dispatch(EncodedAtrousNativeParams p,
         const unsigned i=cy*Width+cx;
         const auto md=reinterpret_cast<const denoise_native::PackedSurfaceObservationV1*>(p.packed_observation)[i].metadata;
         if((md&3u)==ssat_native::kPackedSurfaceDomainEnvironment) {
-            if(!(Directional && (Width==4608 || Width==11520) && p.register_motion==1u && !p.hold_same))
+            if(!(Directional && (Width==4320 || Width==4608 || Width==11520) && p.register_motion==1u && !p.hold_same))
                 present_encoded_carrier<false,Width>(p,i,md,pack({0.f,0.f,0.f,1.e-4f}));
             needs_original=false;
         }
@@ -58,7 +58,7 @@ __device__ __forceinline__ void refinement_dispatch(EncodedAtrousNativeParams p,
     }
     const unsigned owners=__syncthreads_count(needs_original);
     if(!owners)return;
-    constexpr bool regular=Directional && (Width==4608 || Width==11520);
+    constexpr bool regular=Directional && (Width==4320 || Width==4608 || Width==11520);
     __shared__ unsigned owners_by_row[regular?8:1];
     __shared__ unsigned long long donor_mask[regular?12:1];
     __shared__ float inverse_luma[regular?432:1];
@@ -227,6 +227,7 @@ extern "C" __global__ void lfs_encoded_atrous_refinement_coverage_##Name(Encoded
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0&&threadIdx.y==0)fail(p,kFrameStatusInvalidLayout);return;} \
  refinement_dispatch<Width,Height>(p,tile,guide); }
 LFS_REFINEMENT_ENTRY(2k,4608,2048)
+LFS_REFINEMENT_ENTRY(go,4320,2560)
 LFS_REFINEMENT_ENTRY(4k,11520,2160)
 LFS_REFINEMENT_ENTRY(8k,23040,4320)
 #undef LFS_REFINEMENT_ENTRY
@@ -237,6 +238,7 @@ extern "C" __global__ void lfs_regular_directional_refinement_##Name(EncodedAtro
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0&&threadIdx.y==0)fail(p,kFrameStatusInvalidLayout);return;} \
  refinement_dispatch<Width,Height,true>(p,tile,guide); }
 LFS_DIRECTIONAL_REFINEMENT_ENTRY(2k,4608,2048)
+LFS_DIRECTIONAL_REFINEMENT_ENTRY(go,4320,2560)
 LFS_DIRECTIONAL_REFINEMENT_ENTRY(4k,11520,2160)
 LFS_DIRECTIONAL_REFINEMENT_ENTRY(8k,23040,4320)
 #undef LFS_DIRECTIONAL_REFINEMENT_ENTRY

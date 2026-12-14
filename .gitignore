@@ -13,3 +13,5 @@
 *.pdb
 *.obj
 *.fatbin
+__pycache__/
+*.pyc

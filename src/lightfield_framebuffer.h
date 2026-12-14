@@ -21,6 +21,8 @@ struct LenticularParams {
     double slant{-0.12};
     double center{0.5};
     double offset{24.9};
+    bool falcor_nominal{};
+    double phase_tangent{};
 };
 
 struct LightFieldGeometryParams {
@@ -30,6 +32,7 @@ struct LightFieldGeometryParams {
     double array_angle_degrees{30.0};
     double focal_width{0.0};
     double focal_height{0.0};
+    double view_spacing{};
 };
 
 struct LightFieldRaySample {

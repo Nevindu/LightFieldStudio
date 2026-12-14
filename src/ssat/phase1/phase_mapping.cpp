@@ -1,4 +1,5 @@
 #include "ssat/phase1/phase_mapping.h"
+#include "ssat/phase1/falcor_go_mapping.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,6 +67,7 @@ constexpr double kPi = 3.14159265358979323846;
     const PhaseLayout &layout,
     uint32_t encoded_x,
     uint32_t encoded_y) noexcept {
+    if (layout.falcor_nominal) return falcor_nominal_view(encoded_x, encoded_y, layout.view_count, float(layout.pitch), float(layout.phase_tangent), float(layout.offset));
     const float period = std::max(static_cast<float>(layout.pitch), 0.001f);
     const float d = static_cast<float>(encoded_x) +
         3.0f * static_cast<float>(encoded_y) *
@@ -148,13 +150,14 @@ bool PhaseLayout::valid() const noexcept {
         focal_distance,
         focal_width,
         focal_height,
-        array_angle_degrees};
+        array_angle_degrees, view_spacing, phase_tangent};
     for (double value : values) {
         if (!std::isfinite(value)) {
             return false;
         }
     }
     return output_width > 0u && output_height > 0u && view_count > 0u &&
+        view_spacing >= 0.0 && (!falcor_nominal || (view_spacing > 0.0 && view_count <= 256u)) &&
         encoded_width() > 0u && pitch > 1.0e-6 && focal_distance > 1.0e-6 &&
         focal_width > 1.0e-6 && focal_height > 1.0e-6 &&
         std::abs(array_angle_degrees) < 179.0 &&
@@ -183,7 +186,7 @@ PhaseLayout make_phase_layout(
         geometry.focal_width,
         geometry.focal_height,
         geometry.array_angle_degrees,
-        local_to_world};
+        local_to_world, geometry.view_spacing, lenticular.phase_tangent, lenticular.falcor_nominal};
 }
 
 std::optional<PhaseCoordinate> phi(
@@ -222,7 +225,7 @@ std::optional<PhaseCoordinate> phi(
     const double view_angle = (view_u - 0.5) *
         layout.array_angle_degrees * (kPi / 180.0);
     coordinate.u = {
-        layout.focal_distance * std::tan(view_angle),
+        layout.view_spacing > 0.0 ? double(uniform_view_position(coordinate.view_id, layout.view_count, float(layout.view_spacing))) : layout.focal_distance * std::tan(view_angle),
         0.0,
         0.0};
     coordinate.world_origin = transform_point_impl(

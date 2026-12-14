@@ -8,11 +8,13 @@
 #include "rhi/resources/shader.h"
 
 #include "ssat/runtime_paths.h"
+#include "ssat/output_domain.h"
 #include "ssat/phase2/calibrated_view_chart.h"
 #include "ssat/phase2/resident_view_chart.h"
 #include "ssat/phase2/resident_aperture_cells.h"
 #include "ssat/resident_storage.h"
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <algorithm>
 #include <array>
@@ -299,7 +301,13 @@ struct EncodedFilterCore::Impl {
     BufferView<std::uint16_t> angular_residuals{}, angular_mirror{};
     bool angular_history_valid{}, angular_commit_pending{};
     bool native_trace_scratch{};
-    [[nodiscard]] bool stationary_path() const noexcept { return !resident_scratch && !motion_current && phase_state.repeated_camera(); }
+    [[nodiscard]] bool cell_reconstruction() const noexcept {
+        return config.atrous_iterations == 3u && config.responsive_angular_radiometry;
+    }
+    [[nodiscard]] bool stationary_path() const noexcept {
+        return !resident_scratch && !motion_current && phase_state.repeated_camera() &&
+               bool(interstage_processor);
+    }
     [[nodiscard]] BufferView<half4> spatial_bank(std::size_t bank) const noexcept {
         return resident_scratch?borrowed_spatial[bank]:spatial[bank].view();
     }
@@ -371,7 +379,7 @@ struct EncodedFilterCore::Impl {
 
     bool prepare_view_chart(const lightfield::PhaseFrameState &state) noexcept {
         if(view_chart_count==extent.area()) {
-            if(!resident_scratch || config.atrous_iterations!=3u || !state.previous_valid ||
+            if(cell_reconstruction() || !resident_scratch || config.atrous_iterations!=3u || !state.previous_valid ||
                state.repeated_camera() || registered_cells.size())return true;
             try {
                 const auto lattice=state.calibrated_lattice();
@@ -400,12 +408,12 @@ struct EncodedFilterCore::Impl {
             template_id_bits=packed.bits;
             const auto& addresses=packed.bits==16u?packed.words:chart->ids;
             view_chart_ids=device->create_buffer<uint>(addresses.size(),"lfs.view_chart.ids");
-            if(direct) {
+            if(direct && !cell_reconstruction()) {
                 view_chart_offsets=device->create_buffer<uint>(chart->offsets.size(),"lfs.view_chart.offsets");
                 *device_stream << view_chart_ids.upload(addresses.data()) << view_chart_offsets.upload(chart->offsets.data()) << synchronize() << commit();
             } else {
             auto offsets=chart->offsets;
-            if(config.atrous_iterations==3u) {
+            if(config.atrous_iterations==3u && !cell_reconstruction()) {
                 // The first nine cached Q25 slots are in ascending native
                 // address order. Append that order to each original 34-site
                 // template, leaving all existing consumers and offsets intact.
@@ -422,10 +430,12 @@ struct EncodedFilterCore::Impl {
                 }
             }
             view_chart_offsets=device->create_buffer<uint>(offsets.size(),"lfs.view_chart.offsets");
-            view_chart_centers=device->create_buffer<uint>(chart->centers.size(),"lfs.view_chart.centers");
-            view_chart_blocks=device->create_buffer<uint>(chart->blocks.size()*8u,"lfs.view_chart.blocks");
-            view_chart_sources=device->create_buffer<uint>(chart->sources.size(),"lfs.view_chart.sources");
-            view_chart_slots=device->create_buffer<uint>(chart->slots.size(),"lfs.view_chart.direct_slots");
+            if (!cell_reconstruction()) {
+                view_chart_centers=device->create_buffer<uint>(chart->centers.size(),"lfs.view_chart.centers");
+                view_chart_blocks=device->create_buffer<uint>(chart->blocks.size()*8u,"lfs.view_chart.blocks");
+                view_chart_sources=device->create_buffer<uint>(chart->sources.size(),"lfs.view_chart.sources");
+                view_chart_slots=device->create_buffer<uint>(chart->slots.size(),"lfs.view_chart.direct_slots");
+            }
             // Store the nearest actual calibrated ray in each focal-plane cell of each view.
             // Empty cells remain invalid and are skipped during the projected gather.
             atlas_side = uint32_t(std::ceil(std::sqrt(float(lattice->views) / 3.f)));
@@ -443,7 +453,7 @@ struct EncodedFilterCore::Impl {
             const uint32_t coarse=2u*atlas_side, coarse_width=3u*coarse;
             const uint32_t coarse_cols=(lattice->width+coarse_width-1)/coarse_width;
             const uint32_t coarse_rows=(lattice->height+coarse-1)/coarse;
-            std::vector<uint32_t> sites(size_t(coarse_cols)*coarse_rows*lattice->views,UINT32_MAX);
+            std::vector<uint32_t> sites(cell_reconstruction()?0u:size_t(coarse_cols)*coarse_rows*lattice->views,UINT32_MAX);
             std::vector<uint32_t> distance_to_center(sites.size(),UINT32_MAX);
             for (uint32_t y=0; y<lattice->height; ++y) {
                 for (uint32_t x=0; x<lattice->width; ++x) {
@@ -454,6 +464,7 @@ struct EncodedFilterCore::Impl {
                     const int dy=int(2u*(y%atlas_side)+1u)-int(atlas_side);
                     const uint32_t distance=uint32_t(dx*dx+9*dy*dy);
                     if (distance<nearest[cell]) {nearest[cell]=distance;representatives[cell]=i;}
+                    if (sites.empty()) continue;
                     const size_t bucket=(size_t(y/coarse)*coarse_cols+x/coarse_width)*lattice->views+v;
                     const int rx=int(2*(x%coarse_width)+1)-int(coarse_width);
                     const int ry=int(2*(y%coarse)+1)-int(coarse);
@@ -464,7 +475,8 @@ struct EncodedFilterCore::Impl {
             atlas_inverse_dx=float(lattice->width-1u)/(lattice->x.back()-lattice->x.front());
             atlas_inverse_span=float(57.29577951308232/std::max(state.current.array_angle_degrees,1.e-6));
             {
-                const size_t words_per_ray=config.atrous_iterations==2u?4u:7u;
+                const size_t words_per_ray = cell_reconstruction() ? encoded_atrous::native::kCellAngularWeightWords :
+                    (config.atrous_iterations==2u ? 4u : 7u);
                 stationary_weights=device->create_buffer<uint4>((extent.area()*words_per_ray+3u)/4u,"lfs.stationary_weights");
                 weights_refresh=device->create_buffer<uint>(1,"lfs.stationary_weights_refresh");
                 telemetry.internal_history_bytes+=stationary_weights.size()*sizeof(uint4)+sizeof(uint);
@@ -478,6 +490,11 @@ struct EncodedFilterCore::Impl {
                 telemetry.allocation_count+=2u;
             }
             stationary_atlas=device->create_buffer<uint>(representatives.size(),"lfs.stationary_view_atlas");
+            if (cell_reconstruction()) {
+                *device_stream << stationary_atlas.upload(representatives.data())
+                    << view_chart_ids.upload(addresses.data()) << view_chart_offsets.upload(offsets.data())
+                    << synchronize() << commit();
+            } else {
             motion_cell_sites=device->create_buffer<uint>(sites.size(),"lfs.aperture_field_sites");
             const size_t diffuse_cells=2ull*cols*rows;
             motion_cell_values=device->create_buffer<uint4>(2ull*(sites.size()+diffuse_cells),"lfs.aperture_field_values");
@@ -487,13 +504,14 @@ struct EncodedFilterCore::Impl {
                 << view_chart_centers.upload(chart->centers.data()) << view_chart_blocks.upload(reinterpret_cast<const uint*>(chart->blocks.data()))
                 << view_chart_sources.upload(chart->sources.data()) << view_chart_slots.upload(chart->slots.data()) << synchronize() << commit();
             }
+            }
             view_chart_count=uint32_t(chart->ids.size());view_chart_templates=uint32_t(chart->offsets.size()/34u);view_chart_views=chart->views;
             view_chart_block_count=direct?(view_chart_count+255u)/256u:uint32_t(chart->blocks.size());
             view_chart_source_count=uint32_t(chart->sources.size());
             view_chart_focal_bounds={chart->bounds[0],chart->bounds[1],chart->bounds[2],chart->bounds[3]};
-            telemetry.internal_history_bytes+=uint64_t(view_chart_ids.size()+view_chart_offsets.size()+chart->centers.size()+chart->blocks.size()*8u+chart->sources.size()+chart->slots.size())*4u;
+            telemetry.internal_history_bytes+=uint64_t(view_chart_ids.size()+view_chart_offsets.size()+view_chart_centers.size()+view_chart_blocks.size()+view_chart_sources.size()+view_chart_slots.size())*4u;
             telemetry.internal_history_bytes+=stationary_atlas.size()*sizeof(uint32_t);
-            telemetry.allocation_count+=direct?2u:7u;
+            telemetry.allocation_count+=cell_reconstruction()?3u:(direct?2u:7u);
             return true;
         }catch(const std::exception &e){std::fprintf(stderr,"Calibrated LF reconstruction preparation failed: %s\n",e.what());return false;}
         catch(...){std::fputs("Calibrated LF reconstruction preparation failed.\n",stderr);return false;}
@@ -551,7 +569,7 @@ struct EncodedFilterCore::Impl {
 
             const bool fused_output=(config.atrous_iterations==3u&&config.responsive_angular_radiometry)||(config.atrous_iterations==2u&&!config.responsive_angular_radiometry);
             resident_scratch=resident::dedicated(device);
-            if(fused_output && !resident_scratch)canonical_output=device->create_buffer<float4>(count/3u,"lfs.ssat.canonical");else canonical_output={};
+            if(fused_output && !resident_scratch && !cell_reconstruction())canonical_output=device->create_buffer<float4>(count/3u,"lfs.ssat.canonical");else canonical_output={};
             const size_t history_bank_count = config.atrous_iterations == 2u || fused_output ? 0u : 1u;
             for (size_t index = 0u; index < history_bank_count; ++index) {
                 history_radiance[index] = device->create_buffer<half4>(
@@ -1041,7 +1059,8 @@ void EncodedFilterCore::finalize_success(const backend::FrameContext &) noexcept
     impl_->motion_committed=impl_->motion_current;
     impl_->held_raw_committed=impl_->held_raw_pending;
     impl_->held_raw_pending=Impl::HeldRawStorage::Empty;
-    impl_->stationary_cache_valid=!impl_->resident_scratch && impl_->phase_state.repeated_camera();
+    impl_->stationary_cache_valid=impl_->cell_reconstruction() ||
+        (!impl_->resident_scratch && impl_->phase_state.repeated_camera());
     impl_->angular_history_valid = impl_->angular_commit_pending;
     impl_->angular_commit_pending = false;
     impl_->spatial_native_runtime.clear_submission();impl_->spatial_native_submission=false;
@@ -1065,6 +1084,7 @@ EncodedFilterCore::resource_requirements(
         auto added = requirements.add({semantic, backend::TemporalSlot::Current, 0u, type, false});
         if (!added.ok()) return backend::Result<backend::ResourceRequirementSet>::failure(added.error());
     }
+    requirements.require_rigid_instance_motion();
     return backend::Result<backend::ResourceRequirementSet>::success(
         std::move(requirements));
 }
@@ -1163,6 +1183,10 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
                 impl_->phase_state.current.focal_distance);
         }
         encoded_atrous::native::EncodedAtrousNativeParams native_atrous{};
+        if (const char *trace = std::getenv("LFS_DONOR_TRACE_STRIDE"))
+            native_atrous.donor_trace_stride = static_cast<uint32_t>(std::strtoul(trace, nullptr, 10));
+        native_atrous.linear_hdr = linear_hdr_output() ? 1u : 0u;
+        native_atrous.radiance_clamp_max = ssat_radiance_clamp_max();
         bool captured_exposure_in_es1=false;
         const bool native_tiled_atrous = true;
         const bool fused_first = native_tiled_atrous &&
@@ -1170,8 +1194,9 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
              (impl_->config.atrous_iterations == 3u && impl_->config.responsive_angular_radiometry));
         native_atrous.resident_storage=impl_->resident_scratch?1u:0u;
         native_atrous.template_id_bits=impl_->template_id_bits;
-        const bool angular_active=impl_->resident_scratch?
-            impl_->config.atrous_iterations==3u && !impl_->phase_state.repeated_camera():!impl_->stationary_path();
+        const bool cells = impl_->cell_reconstruction();
+        const bool angular_active = !cells && (impl_->resident_scratch ?
+            impl_->config.atrous_iterations==3u && !impl_->phase_state.repeated_camera() : !impl_->stationary_path());
         if (!impl_->resident_scratch) {
             native_atrous.canonical = native_address(impl_->canonical_view());
             native_atrous.final_energy = impl_->config.energy_compensation;
@@ -1180,7 +1205,7 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
         native_atrous.register_motion=fused_first && impl_->phase_state.previous_valid && angular_active;
         impl_->angular_commit_pending = false;
         impl_->held_raw_pending=Impl::HeldRawStorage::Empty;
-        const bool resident_quality = impl_->resident_scratch && impl_->config.atrous_iterations == 3u;
+        const bool resident_quality = !cells && impl_->resident_scratch && impl_->config.atrous_iterations == 3u;
         const bool hold_registration = resident_quality && impl_->angular_history_valid &&
             impl_->phase_state.previous_valid && impl_->phase_state.repeated_camera();
         if (resident_quality && (native_atrous.register_motion || hold_registration)) {
@@ -1207,10 +1232,10 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
             native_atrous.resident_angular_residuals = native_address(impl_->angular_residuals);
             impl_->angular_commit_pending = true;
         }
-        native_atrous.hold_same=(!impl_->resident_scratch && fused_first && impl_->motion_current && impl_->phase_state.repeated_camera() &&
+        native_atrous.hold_same=(!cells && !impl_->resident_scratch && fused_first && impl_->motion_current && impl_->phase_state.repeated_camera() &&
             context.geometry_motion_model!=backend::TraceRequest::GeometryMotionModel::Deforming)?
             (impl_->stationary_cache_valid?2u:1u):0u;
-        if(native_atrous.hold_same && (impl_->extent.width==4608u || impl_->extent.width==11520u)) {
+        if(native_atrous.hold_same && (impl_->extent.width==4320u || impl_->extent.width==4608u || impl_->extent.width==11520u)) {
             const size_t required=4ull*impl_->extent.area();
             if(impl_->hold_state.size()!=required) {
                 impl_->hold_state=impl_->device->create_buffer<half4>(required,"lfs.held_optical_observations");
@@ -1277,14 +1302,14 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
 
             native_atrous.statistical_reconstruction = 1u;
             native_atrous.temporal_history_available =
-                impl_->config.responsive_angular_radiometry &&
+                !cells && impl_->config.responsive_angular_radiometry &&
                 impl_->phase_state.previous_valid ? 1u : 0u;
 
-            if (!impl_->stationary_path()) {
+            if (cells || !impl_->stationary_path()) {
                 auto acquire=native_atrous;
-                if(!impl_->resident_scratch && impl_->config.atrous_iterations==3u && fused_first &&
+                if(!cells && !impl_->resident_scratch && impl_->config.atrous_iterations==3u && fused_first &&
                    acquire.register_motion==1u && !acquire.hold_same && acquire.deterministic_environment &&
-                   (impl_->extent.width==4608u || impl_->extent.width==11520u) &&
+                   (impl_->extent.width==4320u || impl_->extent.width==4608u || impl_->extent.width==11520u) &&
                    impl_->stationary_weights.size()*sizeof(uint4)>=size_t(7)*impl_->extent.area()*sizeof(uint) &&
                    impl_->cell_coefficients.size()*sizeof(uint)>=impl_->extent.area()*sizeof(float4) &&
                    impl_->stationary_moments.size()==impl_->stationary_atlas.size() &&
@@ -1316,6 +1341,44 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
             native_atrous.responsive_angular_radiometry =
                 impl_->config.responsive_angular_radiometry
                     ? 1u : 0u;
+        }
+        if (cells) {
+            const auto *rigid = resources.rigid_instance_motion();
+            if (!rigid || !rigid->structurally_valid())
+                return backend::Result<backend::ProcessOutput>::failure(resource_error("Missing cell reconstruction geometry identity."));
+
+            // ES1 wrote bank 1. The cell pass reads it and fills bank 0 with
+            // one value per cell. The angular pass then updates bank 1 in place.
+            native_atrous.scratch_a = native_address(impl_->spatial_bank(1));
+            native_atrous.scratch_b = native_address(impl_->spatial_bank(0));
+            native_atrous.canonical = 0u;
+            native_atrous.view_chart_ids = native_address(impl_->view_chart_ids.view());
+            native_atrous.view_chart_offsets = native_address(impl_->view_chart_offsets.view());
+            native_atrous.atlas = native_address(impl_->stationary_atlas.view());
+            native_atrous.atlas_cells = uint32_t(impl_->stationary_atlas.size());
+            native_atrous.atlas_side = impl_->atlas_side;
+            native_atrous.atlas_moments = native_address(impl_->stationary_moments.view());
+            native_atrous.cell_coefficients = native_address(impl_->cell_coefficients.view());
+            native_atrous.atlas_inverse_dx = impl_->atlas_inverse_dx;
+            native_atrous.atlas_inverse_span = impl_->atlas_inverse_span;
+            native_atrous.stationary_weights = native_address(impl_->stationary_weights.view());
+            native_atrous.weights_refresh = native_address(impl_->weights_refresh.view());
+            native_atrous.rigid_records = native_address(rigid->records);
+            native_atrous.rigid_count = uint32_t(rigid->records.size());
+            native_atrous.rebuild_weights = !impl_->stationary_cache_valid ||
+                !impl_->phase_state.repeated_camera() || !rigid->history_valid ||
+                context.geometry_motion_model == backend::TraceRequest::GeometryMotionModel::Deforming;
+            if (auto error = impl_->spatial_native_runtime.dispatch_stationary(
+                    encoded_atrous::native::extent_profile(impl_->extent), native_atrous, commands))
+                return backend::Result<backend::ProcessOutput>::failure(error);
+
+            impl_->spatial_native_submission = true;
+            impl_->demodulated_output = impl_->spatial_bank(1);
+            impl_->telemetry.frame_index = context.frame_index;
+            impl_->telemetry.history_valid_before = false;
+            impl_->telemetry.temporal_used = false;
+            impl_->telemetry.output_ready = true;
+            return backend::Result<backend::ProcessOutput>::success({{}, false, true});
         }
         BufferView<half4> spatial_source = impl_->spatial_bank(0);
 
@@ -1438,7 +1501,7 @@ backend::Result<backend::ProcessOutput> EncodedFilterCore::process(
             // camera first moves. A moving session can return to that owner
             // only after a history reset. Save a real RGB exposure in the
             // cell-moment bank, before the next trace overwrites its source.
-            if(native_atrous.regular_repeat_state && (impl_->extent.width==4608u || impl_->extent.width==11520u) &&
+            if(native_atrous.regular_repeat_state && (impl_->extent.width==4320u || impl_->extent.width==4608u || impl_->extent.width==11520u) &&
                impl_->cell_coefficients.size()*sizeof(uint)>=impl_->extent.area()*sizeof(float4) &&
                impl_->stationary_moments.size()==impl_->stationary_atlas.size() &&
                impl_->stationary_moments.size()*sizeof(uint4)>=impl_->extent.area()*sizeof(half4)) {
@@ -1618,7 +1681,7 @@ void EncodedFilterCore::invalidate_demodulated_current_view() noexcept {
     impl_->invalidate_native_current();
 }
 
-BufferView<float4> EncodedFilterCore::canonical_output_view() const noexcept {return impl_->canonical_view();}
+BufferView<float4> EncodedFilterCore::canonical_output_view() const noexcept {return impl_->cell_reconstruction()?BufferView<float4>{}:impl_->canonical_view();}
 
 BufferView<half4> EncodedFilterCore::demodulated_output_view() const noexcept {
     return impl_->demodulated_output;

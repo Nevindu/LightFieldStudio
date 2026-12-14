@@ -92,7 +92,7 @@ __device__ void present_stationary_weights(const EncodedAtrousNativeParams &p) {
         const auto md=reinterpret_cast<const AtlasObservation*>(p.packed_observation)[i].metadata;
         if(!register_motion_surface(md))return;
         out[slot]=present_fixed_transition(p,i,fmaxf(0.f,value),out[slot]);
-    } else out[slot]=denoise_native::canonical_physical_transfer(fmaxf(0.f,value));
+    } else out[slot]=denoise_native::canonical_physical_transfer(fmaxf(0.f,value), p.linear_hdr);
     if(ch==2u)out[(i/3u)*4u+3u]=1.f;
 }
 }
@@ -100,6 +100,7 @@ __device__ void present_stationary_weights(const EncodedAtrousNativeParams &p) {
 extern "C" __global__ void lfs_build_static_weights_##Name(EncodedAtrousNativeParams p){build_stationary_weights<Width,Height>(p);} \
 extern "C" __global__ void lfs_cached_static_color_##Name(EncodedAtrousNativeParams p){present_stationary_weights<Width>(p);}
 LFS_STATIC_WEIGHTS(2k,4608,2048)
+LFS_STATIC_WEIGHTS(go,4320,2560)
 LFS_STATIC_WEIGHTS(4k,11520,2160)
 LFS_STATIC_WEIGHTS(8k,23040,4320)
 #undef LFS_STATIC_WEIGHTS

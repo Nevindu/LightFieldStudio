@@ -144,6 +144,8 @@ backend::Result<backend::ProcessOutput> EncodedAtrousSpatial::process(
                       static_cast<std::uint64_t>(frame_status.offset_in_byte())
                 : 0u;
             current_view_.frame_status = frame_status.view_as<std::uint8_t>();
+            if (processor_.config().responsive_angular_radiometry)
+                current_view_.frame_status_encoding = FrameStatusEncoding::StatusAndReconstructionCoverageUInt32;
 
         }
         const auto canonical=processor_.canonical_output_view();

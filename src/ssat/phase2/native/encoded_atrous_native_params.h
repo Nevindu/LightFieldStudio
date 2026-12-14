@@ -8,12 +8,19 @@
 
 namespace lfs::denoise::encoded_atrous::native {
 
+inline constexpr int kCellAngularRadius = 4;
+inline constexpr unsigned kCellAngularWeightWords = 2u + (2u * kCellAngularRadius + 1u);
+
 using Float4 = ::lfs::denoise::native::Float4;
 using Half4 = ::lfs::denoise::native::Half4;
 
 enum class HeldRawStorage : std::uint32_t { Empty, MovingExposure, HeldSeries };
 
 struct EncodedAtrousNativeParams {
+    // Opt-in diagnostic only. Zero leaves production output and selection unchanged.
+    std::uint32_t donor_trace_stride{};
+    std::uint32_t linear_hdr{};
+    float radiance_clamp_max{500.f};
     std::uint64_t radiance{};
     std::uint64_t packed_observation{};
     std::uint64_t static_view_id{};

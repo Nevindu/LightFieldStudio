@@ -1,0 +1,329 @@
+{
+  "audit_date": "2026-12-07",
+  "audit_type": "static source and paper comparison",
+  "renderer_executed": false,
+  "application_built": false,
+  "repository_commit": "6ea4e266ef3bdf7affc2719b995c249804950178",
+  "backend_commit": "f30d9145f03165b2a35e37a0d67345ef8c08899f",
+  "horizon_pinned_commit": "5802f33c042f6a018c5d5e176d8092e465d795a0",
+  "scene_manifest_revision": "ce55df0caf2cae86440416681c527f9c611524f2",
+  "scope_limitations": [
+    "No build or GPU execution",
+    "Horizon and third-party dependencies not audited",
+    "Scene assets not downloaded or validated",
+    "Not an exhaustive dependency review"
+  ],
+  "cited_source_files": [
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\assets\\scenes.json",
+      "sha256": "45b6b1a4fb11f0bae38c87076cf41220ec438b8b0f4a3a34f730e771562f4254"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\include\\vision\\source\\renderer_session.h",
+      "sha256": "bd2bbd12b9c8a50b4d7d2f201c4bb620a602804ac6a5fd1b84f8343c37680cfb"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\base\\integral\\integrator.cpp",
+      "sha256": "d1fc8b2fdc5f22ce50f99d6b641d5a72f754145b40b19982cebf360ef5538f07"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\base\\mgr\\pipeline.cpp",
+      "sha256": "8c1d73f023d394613a1eb20a56c77e5e83341826ece1fb6cea7a91574535a91c"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\render_core\\integrator\\pt.cpp",
+      "sha256": "5eae76c7afa25a7b65d4190b94cf9fc94296418f22917b00ed8be7c4a5045fc8"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\source\\renderer_session.cpp",
+      "sha256": "ba6e9009d1c922d1d1bc89808be81770bc73977bb5fbf19b1ae1dcd2ebd2bced"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\docs\\GETTING_STARTED.md",
+      "sha256": "85fc2c36986db4a6330521c354cb7825d2bfefdc6deefd195c14129b06e4f301"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\CMakeLists.txt",
+      "sha256": "41d0a765236910c0d0599a9db64e06578af52f47a5767adb10a789e8aea838de"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\render_scene_transform.cpp",
+      "sha256": "384cac665b6fadd9a8cefc35ac18705cfd08553e2b8e525958d809e7aa5eb9c6"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\denoise_presets.cpp",
+      "sha256": "34f90d24305382ce5c8731843d2996c9d4ed46b748b3c924e3a20e119d08749b"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\native\\canonical_transfer.cuh",
+      "sha256": "0e354309366f9ea03b6a18b4ccb81d49c0e161f1702b416f65e7e47f5586f9ce"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase1\\light_field_processor.cpp",
+      "sha256": "28f0c18ae2d91295b0fe2804f207a86ce7ddb0f31fa0d4e3717f8e8469c95a3c"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase1\\phase_mapping.cpp",
+      "sha256": "b4fbcfe8ace75f485795bd214d65fbb2f0bcae63995f3c5bdbf36ac71eabcb32"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.cpp",
+      "sha256": "21b6ba81fb59b1b8c68c584aaa39814080b1c67d6918bdc0bd8337bb1517ff8c"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.h",
+      "sha256": "41e587dd842de5c281f40ce082eddec1b7ccddee041da1380b69e21466ae2f99"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native.cu",
+      "sha256": "79ee8e599b4cf0512c4e2cfbeeb107425147bd3a9dd5d2693471d285af4fb7da"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native_runtime.cpp",
+      "sha256": "f335b5b351b7e8bc3040b62a3357e84be297b448edcbaa217adc59ec7921baff"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\held_es_reconstruction.cuh",
+      "sha256": "389a1628f4ac37a23dc8ae30b88022fee80004c3c3c1361c90a430fef8fe6537"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\registered_view_reconstruction.cuh",
+      "sha256": "31cfd48a91f44f3693e73820da5ce4f2f26f5cf96fa206ec70355b7e53d52dcc"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\stationary_aperture_weights.cuh",
+      "sha256": "e0f2f127bbb8947d10165407ec1cead9d862f432856df22f3c0fe2b52a675bb0"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\history_lifecycle.h",
+      "sha256": "f336f5dff75f4776d8fa29bee64ad9237509ef6e7eca41829e44e6a26e85e2fa"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\early_measurement.cu",
+      "sha256": "8b51c44acc1228ba0f768222f7ca4a3c758ef1b081d6bfd6fd66c5930dfaa6e2"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\early_measurement_runtime.cpp",
+      "sha256": "a75bc44f479936b928722ee58b1b9f275c400b7ec15aebbce75f46aef414518a"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\lf_history_query.cuh",
+      "sha256": "af737997f095b10414619fc9f6594d275e2ef068a144070369e7980879dcfa12"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\rgb_measurement_query.cuh",
+      "sha256": "cf844ab0d28a08797332c8c5e0b2d6dfecad76b8a74e886dc1d38031037976b1"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\physical_lf_reprojection_taa.cpp",
+      "sha256": "aeeb53e70988186f5dc87719445b5699f1d970a7529933b0d146b01758ef2510"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\resident_policy.h",
+      "sha256": "72f2ceec2f47f5dcb037eab0eedf3731cba277f5846041025a2ea3a9c99e116a"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\studio\\main.cpp",
+      "sha256": "7ef218f3da92af647ecddeb954d7798deea36a391cb95a9162e6719a03248a84"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\Papers\\Real-Time Light-Field Path Tracing for 3D Displays via Sparse.pdf",
+      "sha256": "0263372f6eaf622c13fa1698f2d56d4c46abbf3e6b1e4077fdae056a6bf91627"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\Reservoir-Splatting\\docs\\area-restir-lf\\J6_REPURPOSING_OFF_VS_SSAT_EQUAL_TIME_PROTOCOL.md",
+      "sha256": "d3037d98c9494ae92cc4f908221bbf4cc6a3406b58dc5c7e088e5779f914924c"
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\Reservoir-Splatting\\docs\\area-restir-lf\\SSAT_VS_SAVED_OFF_1SPP_PROTOCOL.md",
+      "sha256": "17097282e7088ca23559c84a9f91e90076d795d384f00ea90caac3eaaf8aa526"
+    }
+  ],
+  "source_links": [
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\studio\\main.cpp",
+      "line": 224
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase1\\light_field_processor.cpp",
+      "line": 359
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\denoise_presets.cpp",
+      "line": 14
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\include\\vision\\source\\renderer_session.h",
+      "line": 90
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase1\\phase_mapping.cpp",
+      "line": 65
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase1\\phase_mapping.cpp",
+      "line": 189
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase1\\light_field_processor.cpp",
+      "line": 473
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.h",
+      "line": 15
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native.cu",
+      "line": 783
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native.cu",
+      "line": 890
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\stationary_aperture_weights.cuh",
+      "line": 25
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\registered_view_reconstruction.cuh",
+      "line": 24
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.cpp",
+      "line": 1409
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\early_measurement.cu",
+      "line": 65
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\early_measurement.cu",
+      "line": 480
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\physical_lf_reprojection_taa.cpp",
+      "line": 785
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase3\\native\\early_measurement_runtime.cpp",
+      "line": 40
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.cpp",
+      "line": 302
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.cpp",
+      "line": 1607
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.cpp",
+      "line": 1437
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\held_es_reconstruction.cuh",
+      "line": 48
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native_runtime.cpp",
+      "line": 251
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\native\\canonical_transfer.cuh",
+      "line": 7
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native.cu",
+      "line": 729
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\encoded_filter_core.cpp",
+      "line": 1475
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\held_es_reconstruction.cuh",
+      "line": 15
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\base\\mgr\\pipeline.cpp",
+      "line": 201
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\studio\\main.cpp",
+      "line": 226
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\render_scene_transform.cpp",
+      "line": 632
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\source\\renderer_session.cpp",
+      "line": 1053
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\base\\integral\\integrator.cpp",
+      "line": 71
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\base\\integral\\integrator.cpp",
+      "line": 617
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\studio\\main.cpp",
+      "line": 68
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\source\\renderer_session.cpp",
+      "line": 1233
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\source\\renderer_session.cpp",
+      "line": 1326
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\base\\mgr\\pipeline.cpp",
+      "line": 213
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\backend\\Vision\\src\\render_core\\integrator\\pt.cpp",
+      "line": 378
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\phase2\\native\\encoded_atrous_native_runtime.cpp",
+      "line": 43
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\studio\\main.cpp",
+      "line": 174
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\ssat\\resident_policy.h",
+      "line": 4
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\docs\\GETTING_STARTED.md",
+      "line": 11
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\src\\CMakeLists.txt",
+      "line": 44
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\LightFieldStudio\\assets\\scenes.json",
+      "line": null
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\Reservoir-Splatting\\docs\\area-restir-lf\\SSAT_VS_SAVED_OFF_1SPP_PROTOCOL.md",
+      "line": null
+    },
+    {
+      "path": "C:\\Users\\nevi\\workspace\\Light field rendering\\Reservoir-Splatting\\docs\\area-restir-lf\\J6_REPURPOSING_OFF_VS_SSAT_EQUAL_TIME_PROTOCOL.md",
+      "line": null
+    }
+  ],
+  "paper_pages_visually_checked": [
+    4,
+    6
+  ],
+  "report_sha256": "f75e33332c10a4c9d5bcab245c0357be95a017ff9065c32419ce0668478f8d66"
+}

@@ -36,6 +36,9 @@ struct PhaseLayout {
     double focal_height{};
     double array_angle_degrees{};
     PhaseTransform local_to_world{};
+    double view_spacing{};
+    double phase_tangent{};
+    bool falcor_nominal{};
 
     [[nodiscard]] uint32_t encoded_width() const noexcept;
     [[nodiscard]] double focal_lattice_width() const noexcept;

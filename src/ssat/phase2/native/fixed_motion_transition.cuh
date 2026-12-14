@@ -12,9 +12,9 @@ __device__ void update_fixed_observation(const EncodedAtrousNativeParams &p) {
     const auto albedo=a.linear_albedo_rgb_diffuse_factor;
     const bool surface=(a.metadata&3u)==1u;
     const auto mod=[&](unsigned short al) {const float v=from_half(al);return surface?sqrtf(fmaf(v,v,.01f)):1.f;};
-    const Vec3 sample{fminf(fmaxf(rgb.x/mod(albedo.x),0.f),500.f),
-                      fminf(fmaxf(rgb.y/mod(albedo.y),0.f),500.f),
-                      fminf(fmaxf(rgb.z/mod(albedo.z),0.f),500.f)};
+    const Vec3 sample{fminf(fmaxf(rgb.x/mod(albedo.x),0.f),p.radiance_clamp_max),
+                      fminf(fmaxf(rgb.y/mod(albedo.y),0.f),p.radiance_clamp_max),
+                      fminf(fmaxf(rgb.z/mod(albedo.z),0.f),p.radiance_clamp_max)};
     const bool refresh=*reinterpret_cast<const unsigned*>(p.weights_refresh)!=0u;
     const auto old_albedo=prev.signal_physical_mean_rms;
     const bool same=surface && prev.surface_key==a.surface_key && prev.depth==a.hit_distance &&
@@ -51,7 +51,7 @@ __device__ __forceinline__ float present_fixed_transition(const EncodedAtrousNat
     // Both arguments are linear physical radiance for this same calibrated carrier.
     const auto *statistics=reinterpret_cast<const Half4*>(p.hold_state)+p.count;
     const float fraction=from_half(statistics[i].z);
-    return denoise_native::canonical_physical_transfer(fmaf(fraction,fixed_value-moving_value,moving_value));
+    return denoise_native::canonical_physical_transfer(fmaf(fraction,fixed_value-moving_value,moving_value), p.linear_hdr);
 }
 }
 extern "C" __global__ void lfs_update_fixed_observation(EncodedAtrousNativeParams p) {update_fixed_observation(p);}

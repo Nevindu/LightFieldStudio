@@ -64,6 +64,13 @@ struct PipelineConfig {
     Lane lane{Lane::Quality};
 };
 
+// Optional fenced wall-clock diagnostics. These are children of the backend's
+// reconstruction scope, not additional costs to add to that scope.
+struct ReconstructionStageProfile {
+    bool enabled{};
+    double spatial_prefix_ms{}, temporal_ms{}, spatial_suffix_ms{}, composition_ms{};
+};
+
 class DenoisePipeline final :
     public backend::FrameProcessor,
     public lightfield::PhaseFrameStateConsumer {
@@ -109,6 +116,7 @@ public:
         ocarina::CommandBatch &commands) noexcept override;
 
     [[nodiscard]] const PipelineConfig &config() const noexcept;
+    [[nodiscard]] const ReconstructionStageProfile &stage_profile() const noexcept;
     [[nodiscard]] const ISpatialDenoiser *spatial() const noexcept;
     [[nodiscard]] ITemporalDenoiser *temporal() noexcept;
     [[nodiscard]] const ITemporalDenoiser *temporal() const noexcept;

@@ -1,0 +1,545 @@
+{
+  "shapes": [
+    {
+      "type": "quad",
+      "name": "Floor",
+      "param": {
+        "material": "Floor",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                0.55,
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                0.56,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        },
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "quad",
+      "name": "Ceiling",
+      "param": {
+        "material": "Ceiling",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                0.55,
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                -1.0,
+                1.2246467991473532e-16,
+                0.0
+              ],
+              [
+                0.0,
+                -6.858022075225179e-17,
+                -0.56,
+                0.0
+              ],
+              [
+                0,
+                0.55,
+                0,
+                1.0
+              ]
+            ]
+          }
+        },
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "quad",
+      "name": "Back Wall",
+      "param": {
+        "material": "Back Wall",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                0.55,
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                6.123233995736766e-17,
+                1.0,
+                0.0
+              ],
+              [
+                0.0,
+                -0.56,
+                3.4290110376125894e-17,
+                0.0
+              ],
+              [
+                0,
+                0.275,
+                -0.275,
+                1.0
+              ]
+            ]
+          }
+        },
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "quad",
+      "name": "Left Wall",
+      "param": {
+        "material": "Left Wall",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                3.367778697655222e-17,
+                -0.55,
+                0.0,
+                0.0
+              ],
+              [
+                1.0,
+                6.123233995736766e-17,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                0.56,
+                0.0
+              ],
+              [
+                -0.275,
+                0.275,
+                0,
+                1.0
+              ]
+            ]
+          }
+        },
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "quad",
+      "name": "Right Wall",
+      "param": {
+        "material": "Right Wall",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                3.367778697655222e-17,
+                0.55,
+                0.0,
+                0.0
+              ],
+              [
+                -1.0,
+                6.123233995736766e-17,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                0.56,
+                0.0
+              ],
+              [
+                0.275,
+                0.275,
+                0,
+                1.0
+              ]
+            ]
+          }
+        },
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "cube",
+      "name": "Large Box",
+      "param": {
+        "material": "Large Box",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                0.048886344032677595,
+                0.0,
+                0.15759164117147423,
+                0.0
+              ],
+              [
+                0.0,
+                0.33,
+                0.0,
+                0.0
+              ],
+              [
+                -0.15759164117147423,
+                0.0,
+                0.048886344032677595,
+                0.0
+              ],
+              [
+                -0.093,
+                0.165,
+                -0.071,
+                1.0
+              ]
+            ]
+          }
+        },
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    {
+      "type": "cube",
+      "name": "Small Box",
+      "param": {
+        "material": "Small Box",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                0.15811023945959504,
+                0.0,
+                0.047182117142297864,
+                0.0
+              ],
+              [
+                0.0,
+                0.165,
+                0.0,
+                0.0
+              ],
+              [
+                -0.047182117142297864,
+                0.0,
+                0.15811023945959504,
+                0.0
+              ],
+              [
+                0.09,
+                0.0825,
+                0.111,
+                1.0
+              ]
+            ]
+          }
+        },
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    {
+      "type": "quad",
+      "name": "Light",
+      "param": {
+        "material": "Light",
+        "transform": {
+          "type": "matrix4x4",
+          "param": {
+            "matrix4x4": [
+              [
+                0.13,
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                -0.13,
+                1.5920408388915593e-17,
+                0.0
+              ],
+              [
+                0.0,
+                -1.5920408388915593e-17,
+                -0.13,
+                0.0
+              ],
+              [
+                0,
+                0.549,
+                0,
+                1.0
+              ]
+            ]
+          }
+        },
+        "width": 1,
+        "height": 1,
+        "emission": {
+          "type": "area",
+          "param": {
+            "color": [
+              17,
+              12,
+              4
+            ],
+            "scale": 5,
+            "two_sided": false
+          }
+        }
+      }
+    }
+  ],
+  "materials": [
+    {
+      "type": "diffuse",
+      "name": "Light",
+      "param": {
+        "color": [
+          0,
+          0,
+          0
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Floor",
+      "param": {
+        "color": [
+          0.725,
+          0.71,
+          0.68
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Back Wall",
+      "param": {
+        "color": [
+          0.725,
+          0.71,
+          0.68
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Ceiling",
+      "param": {
+        "color": [
+          0.725,
+          0.71,
+          0.68
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Left Wall",
+      "param": {
+        "color": [
+          0.63,
+          0.065,
+          0.05
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Right Wall",
+      "param": {
+        "color": [
+          0.14,
+          0.45,
+          0.091
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Large Box",
+      "param": {
+        "color": [
+          0.725,
+          0.71,
+          0.68
+        ],
+        "sigma": 0.0
+      }
+    },
+    {
+      "type": "diffuse",
+      "name": "Small Box",
+      "param": {
+        "color": [
+          0.725,
+          0.71,
+          0.68
+        ],
+        "sigma": 0.0
+      }
+    }
+  ],
+  "sampler": {
+    "type": "independent"
+  },
+  "camera": {
+    "type": "pinhole",
+    "param": {
+      "fov_y": 37.84928883210247,
+      "name": "FalcorGo",
+      "transform": {
+        "type": "look_at",
+        "param": {
+          "position": [
+            0.0,
+            0.2800000011920929,
+            1.2000000476837158
+          ],
+          "target_pos": [
+            0.0,
+            0.2800000011920929,
+            0.0
+          ],
+          "up": [
+            0.0,
+            1.0,
+            0.0
+          ]
+        }
+      },
+      "radiance_collector": {
+        "type": "normal",
+        "param": {
+          "accumulation": false,
+          "resolution": [
+            1440,
+            2560
+          ]
+        }
+      },
+      "filter": {
+        "type": "box",
+        "param": {
+          "radius": [
+            0.5,
+            0.5
+          ]
+        }
+      }
+    }
+  },
+  "warper": {
+    "type": "alias_table"
+  },
+  "integrator": {
+    "type": "pt",
+    "param": {
+      "min_depth": 0,
+      "max_depth": 7,
+      "rr_threshold": 1
+    }
+  },
+  "spectrum": {
+    "type": "srgb",
+    "param": {
+      "dimension": 3
+    }
+  },
+  "light_sampler": {
+    "type": "uniform",
+    "param": {
+      "lights": []
+    }
+  },
+  "render_setting": {
+    "polymorphic_mode": 1
+  },
+  "pipeline": {
+    "param": {
+      "obfuscation": false,
+      "valid_check": false,
+      "frame_buffer": {
+        "type": "lightfield",
+        "param": {
+          "lenticular": {
+            "pe": 18.449,
+            "angle": 0.14924102934983793,
+            "offset": -5.4876,
+            "num_views": 66,
+            "res_w": 1440,
+            "res_h": 2560,
+            "falcor_nominal": 1,
+            "tan_tilt": 0.150359
+          },
+          "geometry": {
+            "d_f": 1.2,
+            "fov_h_deg": 21.831764863386148,
+            "aspect": 0.5625,
+            "array_angle_deg": 52.99999983448604,
+            "view_spacing": 0.018409167
+          }
+        }
+      }
+    }
+  },
+  "output": {
+    "spp": 0,
+    "denoise": false,
+    "save_exit": false,
+    "fn": "unused.png"
+  }
+}

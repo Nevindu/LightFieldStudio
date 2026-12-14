@@ -1,4 +1,6 @@
 #include "ssat/phase1/light_field_processor.h"
+#include "ssat/output_domain.h"
+#include "ssat/phase1/falcor_go_mapping.h"
 #include "ssat/phase1/phase_mapping_gpu.h"
 #include "ssat/resident_storage.h"
 
@@ -43,6 +45,7 @@ struct RayGenerationParam {
 };
 
 struct StaticRayTableParam {
+    uint32_t falcor_nominal{};
     BufferDesc<uint32_t> view_id;
     BufferDesc<float> inverse_ray_length;
     BufferDesc<float> view_x_lut;
@@ -58,6 +61,9 @@ struct StaticRayTableParam {
 };
 
 struct MotionParam {
+    uint32_t falcor_nominal{};
+    BufferDesc<uint32_t> static_view_ids;
+    BufferDesc<float> static_view_positions;
     BufferDesc<float> depth;
     BufferDesc<uint32_t> validity;
     BufferDesc<float4> ray_origin;
@@ -94,12 +100,12 @@ OC_PARAM_STRUCT(lfs::lightfield, RayGenerationParam,
                 output_width, output_height,
                 focal_distance, focal_width, focal_height,
                 motion_enabled) {};
-OC_PARAM_STRUCT(lfs::lightfield, StaticRayTableParam,
+OC_PARAM_STRUCT(lfs::lightfield, StaticRayTableParam, falcor_nominal,
                 view_id, inverse_ray_length, view_x_lut,
                 output_width, output_height, view_count,
                 pitch, slant_tangent, offset, focal_distance,
                 focal_width, focal_height) {};
-OC_PARAM_STRUCT(lfs::lightfield, MotionParam,
+OC_PARAM_STRUCT(lfs::lightfield, MotionParam, falcor_nominal, static_view_ids, static_view_positions,
                 depth, validity, ray_origin, ray_direction, motion,
                 world_velocity, motion_validity,
                 previous_local_to_world, history_valid,
@@ -192,6 +198,7 @@ struct LightFieldProcessor::Impl {
     Shader<void(MotionParam)> motion_shader{};
     Shader<void(InterlaceParam)> interlace_shader{};
     std::vector<float> view_x_host{};
+    std::vector<uint32_t> falcor_view_ids{};
     std::vector<float> focal_x_host{};
     std::vector<float> focal_y_host{};
     bool static_ray_table_pending{};
@@ -224,6 +231,7 @@ struct LightFieldProcessor::Impl {
         if(!static_ray_table_pending || !telemetry.prepared)
             throw std::runtime_error("Calibrated lattice was not requested during cold preparation.");
         std::vector<uint32_t> packed(view_id.size());
+        if (lenticular.falcor_nominal) stream << view_id.upload(falcor_view_ids.data());
         stream << view_x_lut.upload(view_x_host.data())
                << focal_x_lut.upload(focal_x_host.data())
                << focal_y_lut.upload(focal_y_host.data())
@@ -413,6 +421,7 @@ struct LightFieldProcessor::Impl {
                     geometry.array_angle_degrees * (kPi / 180.0);
                 view_x_host[view] = static_cast<float>(
                     geometry.focal_distance * std::tan(angle));
+                if (geometry.view_spacing > 0.0) view_x_host[view] = uniform_view_position(view, lenticular.view_count, float(geometry.view_spacing));
             }
             const float focal_width = static_cast<float>(geometry.focal_width);
             const float focal_height = static_cast<float>(geometry.focal_height);
@@ -427,6 +436,15 @@ struct LightFieldProcessor::Impl {
             for (uint32_t y = 0u; y < sample_extent.height; ++y) {
                 focal_y_host[y] = focal_height * 0.5f -
                     (static_cast<float>(y) + 0.5f) * lattice_height;
+            }
+            falcor_view_ids.clear();
+            if (lenticular.falcor_nominal) {
+                falcor_view_ids.resize(view_id.size());
+                for (uint32_t y=0; y<sample_extent.height; ++y) for(uint32_t x=0; x<sample_extent.width; ++x) {
+                    const uint32_t i=y*sample_extent.width+x;
+                    const auto v=falcor_nominal_view(x,y,lenticular.view_count,float(lenticular.pitch),float(lenticular.phase_tangent),float(lenticular.offset));
+                    falcor_view_ids[i/4u] |= v << ((i%4u)*8u);
+                }
             }
             static_ray_table_pending = true;
             host_lattice.reset();
@@ -476,6 +494,8 @@ struct LightFieldProcessor::Impl {
                 const Uint dense_width = param.output_width * 3u;
                 const Uint sample_count = dense_width * param.output_height;
                 Uint packed_view_ids = 0u;
+                Uint supplied_views = 0u;
+                $if(param.falcor_nominal != 0u) { supplied_views = param.view_id.read(word_index); };
                 $for(lane, 4u) {
                     const Uint index = word_index * 4u + lane;
                     $if(index < sample_count) {
@@ -494,6 +514,7 @@ struct LightFieldProcessor::Impl {
                             cast<uint>(floor(wrapped / view_width)),
                             max(param.view_count, 1u) - 1u);
                         view = max(param.view_count, 1u) - 1u - view;
+                        $if(param.falcor_nominal != 0u) { view = (supplied_views >> (lane*8u)) & 0xffu; };
                         const Float view_x = param.view_x_lut.read(view);
                         const Float lattice_width = param.focal_width /
                             cast<float>(dense_width);
@@ -548,8 +569,12 @@ struct LightFieldProcessor::Impl {
                 $if(param.history_valid != 0u &&
                     param.validity.read(index) != 0u &&
                     param.motion_validity.read(index) != 0u) {
-                    const gpu::LocalPhaseCoordinate phase =
+                    gpu::LocalPhaseCoordinate phase =
                         gpu::local_phi(param, dispatch);
+                    $if(param.falcor_nominal != 0u) {
+                        const Uint view = (param.static_view_ids.read(index/4u) >> ((index%4u)*8u)) & 0xffu;
+                        phase = gpu::local_phi_with_view(param, dispatch, gpu::LocalViewCoordinate{param.static_view_positions.read(view), view});
+                    };
 
                     const Float3 origin = param.ray_origin.read(index).xyz();
                     const Float3 direction = normalize(
@@ -600,8 +625,8 @@ struct LightFieldProcessor::Impl {
                     exposed <= make_float3(0.0031308f),
                     exposed * 12.92f,
                     1.055f * pow(exposed, make_float3(1.0f / 2.4f)) - 0.055f);
-                param.canonical.write(
-                    output_index, make_float4(srgb, 1.f));
+                param.canonical.write(output_index, make_float4(
+                    denoise::linear_hdr_output() ? make_float3(red, green, blue) : srgb, 1.f));
             };
 
             static_ray_table_shader = device->compile(
@@ -634,6 +659,7 @@ struct LightFieldProcessor::Impl {
 
     [[nodiscard]] StaticRayTableParam static_ray_table_parameters() const noexcept {
         StaticRayTableParam param{};
+        param.falcor_nominal = lenticular.falcor_nominal;
         param.view_id = view_id.view().descriptor();
         param.inverse_ray_length = inverse_ray_length.view().descriptor();
         param.view_x_lut = view_x_lut.view().descriptor();
@@ -853,6 +879,7 @@ backend::Result<backend::PrimaryRayInput> LightFieldProcessor::primary_rays(
             "Light-field primary rays were requested before matching prepare."});
     }
     if (impl_->static_ray_table_pending) {
+        if (impl_->lenticular.falcor_nominal) commands << impl_->view_id.upload(impl_->falcor_view_ids.data());
         commands << impl_->view_x_lut.upload(impl_->view_x_host.data())
                  << impl_->focal_x_lut.upload(impl_->focal_x_host.data())
                  << impl_->focal_y_lut.upload(impl_->focal_y_host.data());
@@ -1035,6 +1062,9 @@ backend::Result<backend::ProcessOutput> LightFieldProcessor::process(
         motion_param.history_valid = impl_->history_valid ? 1u : 0u;
         motion_param.output_width = impl_->output_extent.width;
         motion_param.output_height = impl_->output_extent.height;
+        motion_param.falcor_nominal = impl_->lenticular.falcor_nominal;
+        motion_param.static_view_ids = impl_->view_id.view().descriptor();
+        motion_param.static_view_positions = impl_->view_x_lut.view().descriptor();
         motion_param.view_count = std::max(impl_->lenticular.view_count, 1u);
         motion_param.pitch = static_cast<float>(impl_->lenticular.pitch);
         motion_param.slant = static_cast<float>(impl_->lenticular.slant);

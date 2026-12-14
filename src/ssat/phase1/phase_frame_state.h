@@ -29,6 +29,8 @@ namespace lfs::lightfield {
         close(lhs.focal_width, rhs.focal_width) &&
         close(lhs.focal_height, rhs.focal_height) &&
         close(lhs.array_angle_degrees, rhs.array_angle_degrees) &&
+        close(lhs.view_spacing, rhs.view_spacing) && close(lhs.phase_tangent, rhs.phase_tangent) &&
+        lhs.falcor_nominal == rhs.falcor_nominal &&
         close_point(lhs.local_to_world.axis_x, rhs.local_to_world.axis_x) &&
         close_point(lhs.local_to_world.axis_y, rhs.local_to_world.axis_y) &&
         close_point(lhs.local_to_world.axis_z, rhs.local_to_world.axis_z) &&

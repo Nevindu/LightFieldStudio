@@ -8,6 +8,8 @@
 namespace lfs::denoise::native {
 
 struct EncodedCarrierComposeParams {
+    std::uint32_t linear_hdr{};
+    float energy_compensation{1.f};
     std::uint64_t source{};
     std::uint64_t current_radiance{};
     std::uint64_t current_observation{};

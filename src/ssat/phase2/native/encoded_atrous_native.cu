@@ -1,4 +1,5 @@
 #include "ssat/phase2/native/encoded_atrous_native_params.h"
+#include "ssat/phase2/native/outlier_suppression.h"
 #include "ssat/native/packed_surface_observation_contract.h"
 #include "ssat/native/reconstruction_coverage.h"
 
@@ -11,6 +12,7 @@
 #endif
 #include <cfloat>
 #include <cstdint>
+#include <cstdio>
 
 #ifndef LFS_ENCODED_ATROUS_TILE_ROWS
 #define LFS_ENCODED_ATROUS_TILE_ROWS 16
@@ -40,6 +42,14 @@ struct Vec4 {
     float z;
     float w;
 };
+
+// Records actual accepted scalar coefficients, before normalization. Values
+// belong to the input of the named stage, not necessarily fresh PT samples.
+__device__ __forceinline__ void trace_donor(const EncodedAtrousNativeParams &p,
+    unsigned stage,unsigned target,unsigned source,float weight,Vec4 value) {
+    if(p.donor_trace_stride && target<p.count && source<p.count && target%p.donor_trace_stride==0u)
+        printf("LFDONOR,%u,%u,%u,%.9g,%.9g,%.9g,%.9g\n",stage,target,source,weight,value.x,value.y,value.z);
+}
 
 struct Guide {
     Vec3 point;
@@ -608,7 +618,7 @@ __device__ __forceinline__ Guide build_guide_from_surface(
             0u;
     bool resolved=true;
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-    if constexpr(Exposure && (Width==4608 || Width==11520)) {
+    if constexpr(Exposure && (Width==4320 || Width==4608 || Width==11520)) {
         if(!params.resident_storage && params.register_motion && glossy_only && params.static_view_count>1u) {
             // The central adjacent nodes of the existing eight-interval Quality
             // angular reconstruction are actual calibrated ray origins.
@@ -726,7 +736,7 @@ __device__ __forceinline__ InitGuideValue initialize_guide_site(
                   signal.y / modulation.y,
                   signal.z / modulation.z};
     }
-    signal = clamp3(signal, 0.0f, 500.0f);
+    signal = clamp3(signal, 0.0f, params.radiance_clamp_max);
     const float luma = safe_luminance(signal);
     (void)luma;
     return {
@@ -911,6 +921,7 @@ __device__ __forceinline__ Half4 atrous_shared_site(
                     fmaxf(dot(center_normal, center_normal), 0.0f));
                 const float weight =
                     0.375f * 0.375f * geometry_weight;
+                trace_donor(params,unsigned(global_step),unsigned(global_center_y*Width+global_center_x),unsigned(global_center_y*Width+global_center_x),weight,sample_value);
                 if constexpr(Terminal) {
                     const float value=channel==0u?sample_value.x:(channel==1u?sample_value.y:sample_value.z);
                     carrier_sum=fmaf(value,weight,carrier_sum);
@@ -982,6 +993,7 @@ __device__ __forceinline__ Half4 atrous_shared_site(
 #endif
             const float weight =
                 kx * ky * geometry_weight * luminance_weight;
+            trace_donor(params,unsigned(global_step),unsigned(global_center_y*Width+global_center_x),unsigned((global_center_y+oy*global_step)*Width+global_center_x+ox*global_step),weight,sample_value);
             if (weight > 0.0f && !sample_known) variance_known = false;
             if constexpr(Terminal) {
                 const float value=channel==0u?sample_value.x:(channel==1u?sample_value.y:sample_value.z);
@@ -1104,6 +1116,7 @@ __device__ __forceinline__ Half4 prefilter_shared_site(
             const float total = center_tap
                 ? kernel * geometry
                 : kernel * geometry * radiometric;
+            trace_donor(params,0u,unsigned(y*Width+x),unsigned(sy*Width+sx),total,sample_value);
             filtered_sum += Vec3{sample_value.x, sample_value.y,
                                  sample_value.z} * total;
             filtered_weight += total;
@@ -1120,7 +1133,7 @@ __device__ __forceinline__ Half4 prefilter_shared_site(
         }
     }
     Vec3 firefly{center_value.x, center_value.y, center_value.z};
-    bool compress_isolated = neighbor_weight > 0.5f;
+    bool compress_isolated = LFS_SSAT_ADAPTIVE_OUTLIER_SUPPRESSION && neighbor_weight > 0.5f;
 #if defined(LFS_ENCODED_GLOSSY_MEASUREMENT)
     // A new history retains the original single-frame heavy-tail protection.
     // Warm radial-log measurements must not be censored a second time here.
@@ -1164,7 +1177,7 @@ __device__ __forceinline__ Half4 prefilter_shared_site(
         0.001f);
     const Vec3 output = clamp3(
         firefly + (filtered - firefly) * 0.24f,
-        0.0f, 500.0f);
+        0.0f, params.radiance_clamp_max);
     return pack({output.x, output.y, output.z, output_variance});
 }
 
@@ -1331,7 +1344,7 @@ __device__ __forceinline__ void dispatch_atrous(
         uniform=__syncthreads_and(match);
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
         varied_albedo= !__syncthreads_and(albedo_match);
-        if constexpr(Step==2 && RouteDiffuse && (Width==4608 || Width==11520)) {
+        if constexpr(Step==2 && RouteDiffuse && (Width==4320 || Width==4608 || Width==11520)) {
             if(uniform && !varied_albedo && !params.hold_same && params.register_motion==1u)
                 flat_constant=one_ray_plane<SharedWidth,SharedHeight,TileWidth*TileHeight>(guides,normals,Halo*SharedWidth+Halo,thread);
         }
@@ -1461,7 +1474,7 @@ __device__ __forceinline__ void dispatch_init_step1(
         const int x = base_x + i % SW, y = base_y + i / SW;
         if (x >= 0 && x < Width && y >= 0 && y < Height) {
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-            constexpr bool capture_acquired=DirectEnvironment && !CaptureHeld && (Width==4608 || Width==11520);
+            constexpr bool capture_acquired=DirectEnvironment && !CaptureHeld && (Width==4320 || Width==4608 || Width==11520);
             const unsigned owner_x=unsigned(i%SW)-3u,owner_y=unsigned(i/SW)-3u;
             const auto value=initialize_guide_site<Width,true,capture_acquired>(
                 params,x,y,owner_x<32u && owner_y<16u);
@@ -1497,13 +1510,13 @@ __device__ __forceinline__ void dispatch_init_step1(
         __syncthreads();
     }
 #ifdef LFS_ENCODED_PLAIN_CURRENT
-    if constexpr(DirectEnvironment && !CaptureHeld && CachedLuma && (Width==4608 || Width==11520)) {
+    if constexpr(DirectEnvironment && !CaptureHeld && CachedLuma && (Width==4320 || Width==4608 || Width==11520)) {
         if(!params.resident_storage && params.register_motion && !params.hold_same && params.deterministic_environment &&
            measure_uniform_linear_tile<Width,Height>(params,raw,filtered,guides,normals))return;
     }
 #endif
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-    if constexpr(DirectEnvironment && !CaptureHeld && !CachedLuma && (Width==4608 || Width==11520)) {
+    if constexpr(DirectEnvironment && !CaptureHeld && !CachedLuma && (Width==4320 || Width==4608 || Width==11520)) {
         if(!params.resident_storage && params.register_motion && !params.hold_same && params.deterministic_environment &&
            measure_uniform_linear_tile<Width,Height>(params,raw,filtered,guides,normals))return;
     }
@@ -1576,7 +1589,7 @@ __device__ __forceinline__ void dispatch_init_step1(
             threadIdx.x + 3, threadIdx.y + 3, x, y, 1, 1, filtered_luma);
         const unsigned i=y*Width+x;
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-        if constexpr(Width==4608 || Width==11520) {
+        if constexpr(Width==4320 || Width==4608 || Width==11520) {
             if(!params.resident_storage && params.register_motion) {
                 const Guide center=load_tile_guide(guides,normals,(int(threadIdx.y)+3)*SW+int(threadIdx.x)+3);
                 if(guide_path_kind(center)!=kGuidePathResponsive)measured.w|=0x8000u;
@@ -1714,6 +1727,7 @@ extern "C" __global__ void lfs_encoded_atrous_init_step1_##Name(EncodedAtrousNat
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0u&&threadIdx.y==0u)fail(p,kFrameStatusInvalidLayout);return;} \
  dispatch_init_step1<Width,Height>(measurement_parameters(p),raw,filtered,guides,normals); }
 LFS_QUALITY_FUSED_ENTRY(2k,4608,2048)
+LFS_QUALITY_FUSED_ENTRY(go,4320,2560)
 LFS_QUALITY_FUSED_ENTRY(4k,11520,2160)
 LFS_QUALITY_FUSED_ENTRY(8k,23040,4320)
 #undef LFS_QUALITY_FUSED_ENTRY
@@ -1761,6 +1775,7 @@ extern "C" __global__ void LFS_STEP2_ENTRY(Name)(                         \
 #endif
 
 LFS_DEFINE_PROFILE(2k, 4608, 2048)
+LFS_DEFINE_PROFILE(go, 4320, 2560)
 LFS_DEFINE_PROFILE(4k, 11520, 2160)
 LFS_DEFINE_PROFILE(8k, 23040, 4320)
 
@@ -1791,6 +1806,7 @@ extern "C" __global__ void lfs_regular_deterministic_es1_##Name(EncodedAtrousNat
  dispatch_init_step1<Width,Height,true>(LFS_REGISTERED_INIT_PARAMS(p),raw,filtered,guides,normals); }
 #endif
 LFS_REGULAR_ES1(2k,4608,2048)
+LFS_REGULAR_ES1(go,4320,2560)
 LFS_REGULAR_ES1(4k,11520,2160)
 LFS_REGULAR_ES1(8k,23040,4320)
 #undef LFS_REGULAR_ES1
@@ -1800,6 +1816,7 @@ extern "C" __global__ void lfs_capture_held_es1_##Name(EncodedAtrousNativeParams
  if(!valid_params<Width,Height>(p)||!p.hold_state){if(threadIdx.x==0u&&threadIdx.y==0u)fail(p,kFrameStatusInvalidLayout);return;} \
  dispatch_init_step1<Width,Height,false,false,true>(LFS_REGISTERED_INIT_PARAMS(p),raw,filtered,guides,normals); }
 LFS_HELD_TYPED(2k,4608,2048)
+LFS_HELD_TYPED(go,4320,2560)
 LFS_HELD_TYPED(4k,11520,2160)
 #undef LFS_HELD_TYPED
 #ifdef LFS_ENCODED_PLAIN_CURRENT
@@ -1816,6 +1833,7 @@ extern "C" __global__ void lfs_capture_held_environment_es1_##Name(EncodedAtrous
  dispatch_init_step1<Width,Height,true,false,true>(LFS_REGISTERED_INIT_PARAMS(p),raw,filtered,guides,normals); }
 #endif
 LFS_HELD_ENV(2k,4608,2048)
+LFS_HELD_ENV(go,4320,2560)
 LFS_HELD_ENV(4k,11520,2160)
 #undef LFS_HELD_ENV
 #undef LFS_REGISTERED_INIT_PARAMS
@@ -1840,10 +1858,11 @@ extern "C" __global__ void lfs_present_panel_samples(EncodedAtrousNativeParams p
 #endif
 #define LFS_REGULAR_R2(Name,Width,Height) \
 extern "C" __global__ void lfs_regular_carrier_r2_##Name(EncodedAtrousNativeParams p){ \
- __shared__ float r2_luma[(Width==4608 || Width==11520)?36*12:1];__shared__ Half4 tile[36*12];__shared__ SharedGuide guides[36*12];LFS_SHARED_NORMALS(normals,36*12) \
+ __shared__ float r2_luma[(Width==4320 || Width==4608 || Width==11520)?36*12:1];__shared__ Half4 tile[36*12];__shared__ SharedGuide guides[36*12];LFS_SHARED_NORMALS(normals,36*12) \
  if(!valid_params<Width,Height>(p)||!plain_current_compatible(p)){if(threadIdx.x==0u&&threadIdx.y==0u)fail(p,kFrameStatusInvalidLayout);return;} \
- dispatch_atrous<Width,Height,2,32,8,2,true,false,(Width==4608 || Width==11520)>(plain_parameters(p),reinterpret_cast<const Half4*>(p.scratch_b),reinterpret_cast<Half4*>(p.scratch_a),tile,guides,normals,r2_luma); }
+ dispatch_atrous<Width,Height,2,32,8,2,true,false,(Width==4320 || Width==4608 || Width==11520)>(plain_parameters(p),reinterpret_cast<const Half4*>(p.scratch_b),reinterpret_cast<Half4*>(p.scratch_a),tile,guides,normals,r2_luma); }
 LFS_REGULAR_R2(2k,4608,2048)
+LFS_REGULAR_R2(go,4320,2560)
 LFS_REGULAR_R2(4k,11520,2160)
 LFS_REGULAR_R2(8k,23040,4320)
 #undef LFS_REGULAR_R2
@@ -1852,10 +1871,11 @@ LFS_REGULAR_R2(8k,23040,4320)
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
 #define LFS_REGULAR_ROUTED_R2(Name,Width,Height) \
 extern "C" __global__ void lfs_regular_routed_r2_##Name(EncodedAtrousNativeParams p){ \
- __shared__ float r2_luma[(Width==4608 || Width==11520)?36*12:1];__shared__ Half4 tile[36*12];__shared__ SharedGuide guides[36*12];LFS_SHARED_NORMALS(normals,36*12) \
+ __shared__ float r2_luma[(Width==4320 || Width==4608 || Width==11520)?36*12:1];__shared__ Half4 tile[36*12];__shared__ SharedGuide guides[36*12];LFS_SHARED_NORMALS(normals,36*12) \
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0u&&threadIdx.y==0u)fail(p,kFrameStatusInvalidLayout);return;} \
- dispatch_atrous<Width,Height,2,32,8,2,false,true,(Width==4608 || Width==11520)>(measurement_parameters(p),reinterpret_cast<const Half4*>(p.scratch_b),reinterpret_cast<Half4*>(p.scratch_a),tile,guides,normals,r2_luma); }
+ dispatch_atrous<Width,Height,2,32,8,2,false,true,(Width==4320 || Width==4608 || Width==11520)>(measurement_parameters(p),reinterpret_cast<const Half4*>(p.scratch_b),reinterpret_cast<Half4*>(p.scratch_a),tile,guides,normals,r2_luma); }
 LFS_REGULAR_ROUTED_R2(2k,4608,2048)
+LFS_REGULAR_ROUTED_R2(go,4320,2560)
 LFS_REGULAR_ROUTED_R2(4k,11520,2160)
 LFS_REGULAR_ROUTED_R2(8k,23040,4320)
 #undef LFS_REGULAR_ROUTED_R2

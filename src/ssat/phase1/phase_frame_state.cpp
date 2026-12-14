@@ -34,7 +34,9 @@ bool PhaseFrameState::valid() const noexcept {
          previous.focal_distance == current.focal_distance &&
          previous.focal_width == current.focal_width &&
          previous.focal_height == current.focal_height &&
-         previous.array_angle_degrees == current.array_angle_degrees);
+         previous.array_angle_degrees == current.array_angle_degrees &&
+         previous.view_spacing == current.view_spacing && previous.phase_tangent == current.phase_tangent &&
+         previous.falcor_nominal == current.falcor_nominal);
 }
 
 } // namespace lfs::lightfield

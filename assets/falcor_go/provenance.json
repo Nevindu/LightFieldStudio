@@ -1,0 +1,61 @@
+{
+  "source_run": "D:\\Falcor9-Benchmarks\\cornell-nominal-proximity-equal-count\\20261112T184356927884Z",
+  "source_scene_sha256": "8ccc0786985bf2bc6ad13068cc3357c3fafab0a2abc6814304fd9fcc8d730e5a",
+  "source_calibration_sha256": "f1097c0fde90a7b8209df2bbc91052d08554472e9910660e619751e5d14041cd",
+  "source_manifest_sha256": "2f74dbe846e8d4b533d021e5c813a2678e89584f0683e4b55e79d8ff4288aa32",
+  "converted_scene_sha256": "909ef8cca61cbfa4df3081386bd397193d8af01da9f3d639a9c9dba84186929b",
+  "source_camera": {
+    "position": [
+      0.0,
+      0.2800000011920929,
+      1.2000000476837158
+    ],
+    "target": [
+      0.0,
+      0.2800000011920929,
+      0.0
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "aspectRatio": 0.5625,
+    "focalLength": 35.0,
+    "frameHeight": 24.0,
+    "focalDistance": 10000.0,
+    "apertureRadius": 0.0
+  },
+  "source_optics": {
+    "viewCount": 66,
+    "lineCount": 18.449,
+    "tanTilt": 0.150359,
+    "offset": 5.4876,
+    "reverseViews": true,
+    "phaseEquation": "frac((3*xPixel+channel+3*yPixel*tanTilt-offset)/lineCount)",
+    "continuousViewEquation": "reverseSign*(viewCount*phase-viewCount/2)",
+    "calibrationUncertainty": {
+      "status": "placeholderZeroUntilMeasured",
+      "lineCountStdDev": 0.0,
+      "tanTiltStdDev": 0.0,
+      "offsetStdDev": 0.0,
+      "meaning": "Zero is not a claim of perfect calibration; uncertainty propagation is disabled pending measurements."
+    }
+  },
+  "source_lf_camera": {
+    "projection": "pinholeOffAxis",
+    "viewSpacing": 0.018409167,
+    "totalBaseline": 1.215005022,
+    "totalBaselineConvention": "viewCountTimesViewSpacing",
+    "convergenceDistance": 1.2,
+    "motionBlur": false
+  },
+  "mapping": "Falcor DiscreteNominal, Point, reversed view order; uniform linear camera origins",
+  "materials": "PBRTDiffuse -> Vision diffuse sigma=0; emission-only black Lambertian light, radiance [85,60,20]",
+  "transport_validation": "Pending renderer comparison. No previous Falcor reference is certified for reuse.",
+  "path_depth_note": "Vision max_depth=7 shades seven vertices (primary plus six secondary), then evaluates emission/environment for a surviving terminal BSDF ray with the existing MIS weights, matching Falcor maxSurfaceBounces=6 endpoint ordering. No additional light or BSDF sample is taken at the endpoint. Native roulette/sampling still differ; rendered parity remains unvalidated.",
+  "transport_endpoint": "falcor-terminal-emission-v1",
+  "scene_shape_count": 8,
+  "scene_material_count": 8,
+  "rendered": false
+}

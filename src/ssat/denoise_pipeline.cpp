@@ -3,14 +3,29 @@
 #include "ssat/encoded_carrier_composer.h"
 #include "ssat/phase2/encoded_atrous_spatial.h"
 #include <utility>
+#include <chrono>
+#include <cstdlib>
 namespace lfs::denoise {
 struct DenoisePipeline::Impl {
     PipelineConfig config;
     std::unique_ptr<ISpatialDenoiser> spatial;
     std::unique_ptr<ITemporalDenoiser> temporal;
     EncodedCarrierComposer composer;
+    ReconstructionStageProfile profile;
+    std::chrono::steady_clock::time_point stage_start;
+    void stage_boundary(ocarina::CommandBatch &commands, double *finished = nullptr) {
+        if (!profile.enabled) return;
+        commands << ocarina::synchronize();
+        // false runs this function on the submitting CPU thread, after the
+        // preceding stream fence. No CUDA API is invoked from a CUDA callback.
+        commands << ocarina::HostFunctionCommand::create(false, [this, finished] {
+            const auto now = std::chrono::steady_clock::now();
+            if (finished) *finished += std::chrono::duration<double, std::milli>(now-stage_start).count();
+            stage_start = now;
+        });
+    }
     Impl(PipelineConfig c,std::unique_ptr<ISpatialDenoiser> s,std::unique_ptr<ITemporalDenoiser> t)
-        :config(c),spatial(std::move(s)),temporal(std::move(t)),composer(true){}
+        :config(c),spatial(std::move(s)),temporal(std::move(t)),composer(c.lane!=Lane::Quality){}
 };
 DenoisePipeline::DenoisePipeline(PipelineConfig c,std::unique_ptr<ISpatialDenoiser> s,std::unique_ptr<ITemporalDenoiser> t)
     :impl_(std::make_unique<Impl>(c,std::move(s),std::move(t))){}
@@ -30,27 +45,33 @@ void DenoisePipeline::invalidate_phase_frame_state() noexcept {
 backend::Error DenoisePipeline::reset(backend::ResetReason reason) noexcept {
     if(auto e=impl_->composer.reset())return e;
     if(auto e=impl_->spatial->reset(reason))return e;
-    return impl_->temporal->reset(reason);
+    return impl_->temporal ? impl_->temporal->reset(reason) : backend::Error{};
 }
 backend::Error DenoisePipeline::prepare(const backend::FrameContext &c) noexcept {
     if(auto e=impl_->composer.prepare(c))return e;
     if(auto e=impl_->spatial->prepare(c))return e;
-    return impl_->temporal->prepare(c);
+    return impl_->temporal ? impl_->temporal->prepare(c) : backend::Error{};
 }
 backend::Error DenoisePipeline::enqueue_commit(const backend::FrameContext &c,ocarina::CommandBatch &cmd) noexcept {
     if(auto e=impl_->spatial->enqueue_commit(c,cmd))return e;
-    return impl_->temporal->enqueue_commit(c,cmd);
+    return impl_->temporal ? impl_->temporal->enqueue_commit(c,cmd) : backend::Error{};
 }
 backend::Error DenoisePipeline::validate_submission(const backend::FrameContext &c) noexcept {
     if(auto e=impl_->spatial->validate_submission(c))return e;
-    if(auto e=impl_->temporal->validate_submission(c))return e;
+    if (impl_->temporal) {
+        if (auto e=impl_->temporal->validate_submission(c)) return e;
+    }
     return impl_->composer.validate_submission();
 }
 void DenoisePipeline::finalize_success(const backend::FrameContext &c) noexcept {
-    impl_->spatial->finalize_success(c);impl_->temporal->finalize_success(c);impl_->composer.clear_submission();
+    impl_->spatial->finalize_success(c);
+    if (impl_->temporal) impl_->temporal->finalize_success(c);
+    impl_->composer.clear_submission();
 }
 void DenoisePipeline::abort_submission(const backend::FrameContext &c) noexcept {
-    impl_->temporal->abort_submission(c);impl_->spatial->abort_submission(c);impl_->composer.clear_submission();
+    if (impl_->temporal) impl_->temporal->abort_submission(c);
+    impl_->spatial->abort_submission(c);
+    impl_->composer.clear_submission();
     if(auto *p=dynamic_cast<IResolvedCurrentConsumer *>(impl_->temporal.get()))p->invalidate_resolved_current_view();
 }
 backend::Result<backend::ResourceRequirementSet>
@@ -93,8 +114,29 @@ DenoisePipeline::resource_requirements(
 }
 backend::Result<backend::ProcessOutput> DenoisePipeline::process(const backend::FrameContext &context,
     const backend::FrameResources &resources,ocarina::CommandBatch &commands) noexcept {
+    impl_->profile={};
+    const char *profiling=std::getenv("VISION_STAGE_PROFILE");
+    impl_->profile.enabled=profiling && profiling[0] && profiling[0]!='0';
+    impl_->stage_boundary(commands);
     auto *spatial=dynamic_cast<EncodedAtrousSpatial *>(impl_->spatial.get());
     if(!spatial)return backend::Result<backend::ProcessOutput>::failure({backend::ErrorCode::InvalidState,"Spatial reconstruction is unavailable."});
+    if (impl_->config.lane == Lane::Quality || !impl_->temporal) {
+        auto output = spatial->process(context, resources, commands);
+        if (!output.ok()) return output;
+        impl_->stage_boundary(commands, &impl_->profile.spatial_prefix_ms);
+        if (impl_->temporal) {
+            const auto *view = spatial->resolved_current_view();
+            auto *consumer = dynamic_cast<IResolvedCurrentConsumer *>(impl_->temporal.get());
+            if (!view || !consumer || !consumer->set_resolved_current_view(*view))
+                return backend::Result<backend::ProcessOutput>::failure({
+                    backend::ErrorCode::ResourceMismatch, "Temporal reconstruction requires the completed angular signal."});
+            auto temporal = impl_->temporal->process(context, resources, commands);
+            if (!temporal.ok()) return temporal;
+            output.value().temporal_history_used = temporal.value().temporal_history_used;
+            impl_->stage_boundary(commands, &impl_->profile.temporal_ms);
+        }
+        return output;
+    }
     bool used_history=false;
     spatial->set_interstage_processor([&](const backend::FrameContext &ctx,const backend::FrameResources &res,
         ocarina::BufferView<ocarina::half4> signal,ocarina::BufferView<ocarina::uint> status,std::uint64_t &prior,std::uint64_t &current_regular,
@@ -114,7 +156,9 @@ backend::Result<backend::ProcessOutput> DenoisePipeline::process(const backend::
             (status.size()>1u?FrameStatusEncoding::StatusAndGridTileCoverageUInt32:FrameStatusEncoding::ScalarUInt32);
         auto *consumer=dynamic_cast<IResolvedCurrentConsumer *>(impl_->temporal.get());
         if(!consumer||!consumer->set_resolved_current_view(view))return {backend::ErrorCode::ResourceMismatch,"Temporal reconstruction rejected the spatial observation."};
+        impl_->stage_boundary(cmd,&impl_->profile.spatial_prefix_ms);
         auto output=impl_->temporal->process(ctx,res,cmd);if(!output.ok())return output.error();
+        impl_->stage_boundary(cmd,&impl_->profile.temporal_ms);
         used_history=output.value().temporal_history_used;
         if(auto *measurement=dynamic_cast<PhysicalLfReprojectionTaa*>(impl_->temporal.get())) {
             prior=measurement->previous_measurement_geometry();
@@ -125,6 +169,7 @@ backend::Result<backend::ProcessOutput> DenoisePipeline::process(const backend::
         return {};
     });
     auto output=spatial->process(context,resources,commands);spatial->set_interstage_processor({});
+    impl_->stage_boundary(commands,&impl_->profile.spatial_suffix_ms);
     if(output.ok())output.value().temporal_history_used=used_history;
     return output;
 }
@@ -133,9 +178,15 @@ backend::Result<backend::PresentOutput> DenoisePipeline::present(const backend::
     auto *provider=dynamic_cast<ICompositionSourceProvider *>(impl_->spatial.get());
     const auto *source=provider?provider->composition_source_view():nullptr;
     if(!source)return backend::Result<backend::PresentOutput>::failure({backend::ErrorCode::InvalidState,"The spatial output is unavailable."});
-    return impl_->composer.compose_native(context,resources,*source,commands);
+    impl_->stage_boundary(commands);
+    const auto *spatial=dynamic_cast<const EncodedAtrousSpatial *>(impl_->spatial.get());
+    const float energy=spatial ? spatial->configuration().energy_compensation : 1.f;
+    auto result=impl_->composer.compose_native(context,resources,*source,commands,energy);
+    impl_->stage_boundary(commands,&impl_->profile.composition_ms);
+    return result;
 }
 const PipelineConfig &DenoisePipeline::config() const noexcept{return impl_->config;}
+const ReconstructionStageProfile &DenoisePipeline::stage_profile() const noexcept{return impl_->profile;}
 const ISpatialDenoiser *DenoisePipeline::spatial() const noexcept{return impl_->spatial.get();}
 ITemporalDenoiser *DenoisePipeline::temporal() noexcept{return impl_->temporal.get();}
 const ITemporalDenoiser *DenoisePipeline::temporal() const noexcept{return impl_->temporal.get();}

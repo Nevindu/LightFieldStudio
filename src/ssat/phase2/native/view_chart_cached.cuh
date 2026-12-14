@@ -33,7 +33,7 @@ __device__ __forceinline__ void view_chart_cached_dispatch(EncodedAtrousNativePa
  if(!__syncthreads_or(scope))return;
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
  Vec3 comparison_incident{};
- if constexpr(CompactColors && MovingCache && (Width==4608 || Width==11520)) {
+ if constexpr(CompactColors && MovingCache && (Width==4320 || Width==4608 || Width==11520)) {
      const unsigned ref=reinterpret_cast<const unsigned*>(p.view_chart_centers)[b.first+b.count/2u];
      if(ref>=p.count){if(t==0u)fail(p,kFrameStatusInvalidLayout);return;}
      const float u=reinterpret_cast<const float*>(p.static_view_x)[b.view];
@@ -52,7 +52,7 @@ __device__ __forceinline__ void view_chart_cached_dispatch(EncodedAtrousNativePa
    const int x=int(j%Width),y=int(j/Width);const float u=reinterpret_cast<const float*>(p.static_view_x)[b.view],iv=reinterpret_cast<const float*>(p.static_inverse_ray_length)[j];const Vec3 d{(reinterpret_cast<const float*>(p.static_focal_x)[x]-u)*iv,reinterpret_cast<const float*>(p.static_focal_y)[y]*iv,p.focal_distance*iv};g.p=Vec3{u,0.f,0.f}+d*o.hit_distance;
    g.n=local_normal(p,unpack_normal(o.packed_geometric_normal_oct16));if(!finite3(g.p)||!finite3(g.n)){fail(p);continue;}
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
-   if constexpr(MovingCache && CompactColors && (Width==4608 || Width==11520)) {
+   if constexpr(MovingCache && CompactColors && (Width==4320 || Width==4608 || Width==11520)) {
        if(cls==kSurfaceNearSpecular || cls==kSurfaceGlossy) {
            // The moving 2K finite chart uses the full measured RGB and
            // geometric guide. Only the narrow chart reads the optical axis,
@@ -112,7 +112,7 @@ __device__ __forceinline__ void view_chart_cached_dispatch(EncodedAtrousNativePa
  __syncthreads();if(!scope||index>=p.count)return;const unsigned slot=(reinterpret_cast<const unsigned*>(p.view_chart_slots)[size_t(center_plane)*p.count+b.first+t]>>center_shift)&511u;if(slot>=b.source_count||reinterpret_cast<const unsigned*>(p.view_chart_sources)[b.source_first+slot]!=index){fail(p,kFrameStatusInvalidLayout);return;}
  auto q=guides[slot];Vec3 cached_axis{};
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
- if constexpr(MovingCache && CompactColors && (Width==4608 || Width==11520)) {
+ if constexpr(MovingCache && CompactColors && (Width==4320 || Width==4608 || Width==11520)) {
      cached_axis=chart_direction<true>(q.n);
      q.n=chart_direction<false>(q.n);
  }
@@ -124,7 +124,7 @@ __device__ __forceinline__ void view_chart_cached_dispatch(EncodedAtrousNativePa
      const Vec3 receiver_axis=cached_axis;
 #ifdef LFS_ENCODED_GLOSSY_MEASUREMENT
      if constexpr(MeasuredMoving) {
-         static_assert(Directional && MovingCache && (Width==4608 || Width==11520));
+         static_assert(Directional && MovingCache && (Width==4320 || Width==4608 || Width==11520));
          if(cg.flags==kSurfaceGlossy) {
              stream_finite_chart<Width>(p,index,b.first+t,slot,cg,c,known,signals,guides,source_inverse,cached_axis);
          } else {
@@ -134,7 +134,7 @@ __device__ __forceinline__ void view_chart_cached_dispatch(EncodedAtrousNativePa
          }
          return;
      } else
-     if constexpr(MovingCache && (Width==4608 || Width==11520)) {
+     if constexpr(MovingCache && (Width==4320 || Width==4608 || Width==11520)) {
          if(p.register_motion==1u && !p.hold_same && cg.flags==kSurfaceGlossy &&
             p.regular_measurement_geometry && p.regular_repeat_state) {
              stream_finite_chart<Width>(p,index,b.first+t,slot,cg,c,known,signals,guides,source_inverse,cached_axis);
@@ -164,6 +164,7 @@ extern "C" __global__ void lfs_encoded_atrous_view_chart_##Name(EncodedAtrousNat
  __shared__ Half4 signal[512];__shared__ ViewChartGuide36 guide[512]; \
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0u)fail(p,kFrameStatusInvalidLayout);return;}view_chart_cached_dispatch<Width,Height>(p,signal,guide); }
 LFS_VIEW_CHART_NORMAL_ENTRY(2k,4608,2048)
+LFS_VIEW_CHART_NORMAL_ENTRY(go,4320,2560)
 LFS_VIEW_CHART_NORMAL_ENTRY(4k,11520,2160)
 LFS_VIEW_CHART_NORMAL_ENTRY(8k,23040,4320)
 #undef LFS_VIEW_CHART_NORMAL_ENTRY
@@ -174,6 +175,7 @@ extern "C" __global__ void lfs_regular_directional_view_chart_##Name(EncodedAtro
  __shared__ Half4 signal[512];__shared__ ViewChartGuide36 guide[512]; \
  if(!valid_params<Width,Height>(p)){if(threadIdx.x==0u)fail(p,kFrameStatusInvalidLayout);return;}view_chart_cached_dispatch<Width,Height,true>(p,signal,guide); }
 LFS_DIRECTIONAL_CHART_ENTRY(2k,4608,2048)
+LFS_DIRECTIONAL_CHART_ENTRY(go,4320,2560)
 LFS_DIRECTIONAL_CHART_ENTRY(4k,11520,2160)
 LFS_DIRECTIONAL_CHART_ENTRY(8k,23040,4320)
 #undef LFS_DIRECTIONAL_CHART_ENTRY
@@ -203,6 +205,7 @@ extern "C" __global__ void lfs_regular_moving_view_chart_##Name(EncodedAtrousNat
  view_chart_cached_dispatch<Width,Height,LFS_MOVING_DIRECTIONAL,true>(p,signal,guide,colors); }
 #endif
 LFS_MOVING_CHART_ENTRY(2k,4608,2048)
+LFS_MOVING_CHART_ENTRY(go,4320,2560)
 LFS_MOVING_CHART_ENTRY(4k,11520,2160)
 LFS_MOVING_CHART_ENTRY(8k,23040,4320)
 
@@ -214,6 +217,7 @@ extern "C" __global__ __launch_bounds__(256,4) void lfs_regular_measured_chart_#
     !p.regular_measurement_geometry||!p.regular_repeat_state){if(threadIdx.x==0u)fail(p,kFrameStatusInvalidLayout);return;} \
  view_chart_cached_dispatch<Width,Height,true,true,true,true>(p,signal,guide,nullptr,inverse_luma); }
 LFS_MEASURED_CHART_ENTRY(2k,4608,2048)
+LFS_MEASURED_CHART_ENTRY(go,4320,2560)
 LFS_MEASURED_CHART_ENTRY(4k,11520,2160)
 #undef LFS_MEASURED_CHART_ENTRY
 #endif

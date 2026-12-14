@@ -120,8 +120,8 @@ __device__ __forceinline__ native::Half4 stationary_input(const MrParams &p, uns
     const float x = raw.x / native_current::encoded_atrous_modulation(surface, half_to_float(a.x));
     const float y = raw.y / native_current::encoded_atrous_modulation(surface, half_to_float(a.y));
     const float z = raw.z / native_current::encoded_atrous_modulation(surface, half_to_float(a.z));
-    return {float_to_half(clampf(x,0.f,500.f)),float_to_half(clampf(y,0.f,500.f)),
-            float_to_half(clampf(z,0.f,500.f)),float_to_half(1.e-4f)};
+    return {float_to_half(clampf(x,0.f,p.geometry.radiance_clamp_max)),float_to_half(clampf(y,0.f,p.geometry.radiance_clamp_max)),
+            float_to_half(clampf(z,0.f,p.geometry.radiance_clamp_max)),float_to_half(1.e-4f)};
 }
 
 #include "diffuse_reprojection_pair.cuh"

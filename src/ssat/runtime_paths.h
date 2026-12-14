@@ -18,6 +18,11 @@ inline std::filesystem::path runtime_directory() {
 }
 
 inline std::filesystem::path user_data_directory() {
+    wchar_t *custom=nullptr;size_t custom_count=0;
+    if (!_wdupenv_s(&custom,&custom_count,L"LFS_USER_DATA") && custom) {
+        std::unique_ptr<wchar_t,decltype(&std::free)> owned(custom,&std::free);
+        if (*custom) return std::filesystem::absolute(owned.get());
+    }
     wchar_t *value=nullptr;
     size_t count=0;
     if (_wdupenv_s(&value,&count,L"LOCALAPPDATA") || !value)
